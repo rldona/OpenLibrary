@@ -138,12 +138,17 @@ fun BackButton(onBack: () -> Unit, close: Boolean = false) {
 }
 
 /**
- * Hides a floating button while the content scrolls down and shows it again when it scrolls up. Attach
- * [connection] with `Modifier.nestedScroll` above the scrolling content.
+ * Hides a floating button (or the bottom navigation bar) while the content scrolls down and shows it again
+ * when it scrolls up. Attach [connection] with `Modifier.nestedScroll` above the scrolling content.
  */
 class FabVisibility {
     var visible by mutableStateOf(true)
         private set
+
+    /** Brings it back, e.g. when another screen comes in. */
+    fun show() {
+        visible = true
+    }
 
     val connection =
         object : NestedScrollConnection {
