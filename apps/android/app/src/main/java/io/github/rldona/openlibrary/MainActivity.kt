@@ -4,7 +4,9 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.asPaddingValues
 import android.os.Bundle
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,6 +25,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import io.github.rldona.openlibrary.ui.components.NavLayout
 import io.github.rldona.openlibrary.ui.components.navLayoutFor
+import io.github.rldona.openlibrary.ui.components.rememberFabVisibility
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContentScope
@@ -68,6 +72,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -240,6 +245,10 @@ private fun App(c: AppContainer, connected: Boolean) {
     val railInset = railInsets.asPaddingValues().calculateStartPadding(LocalLayoutDirection.current)
     // Handed over gradually while the rail grows or shrinks, so the page next to it does not jump by the inset.
     val consumedStart by animateDpAsState(if (showRail) railInset else 0.dp, motion.defaultSpatialSpec(), label = "railInset")
+    // Like the "Add" button, the bottom bar hides while the page scrolls down and comes back when it scrolls
+    // up; every screen that comes in starts with it shown.
+    val barScroll = rememberFabVisibility()
+    LaunchedEffect(entry?.id) { barScroll.show() }
 
     Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // Like the bottom bar, it belongs to the tab screens. It shrinks away (rather than just sliding) so the
@@ -266,10 +275,17 @@ private fun App(c: AppContainer, connected: Boolean) {
                     enter = fadeIn(motion.defaultEffectsSpec()) + slideInVertically(motion.defaultSpatialSpec()) { it },
                     exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.defaultSpatialSpec()) { it },
                 ) {
-                    Column {
-                        // Like the web's sidebar: on the page background, separated by a `line` rule.
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Tabs(nav, rail = false)
+                    // Scrolling away, it shrinks (rather than only sliding) so the page's bottom padding follows it.
+                    AnimatedVisibility(
+                        visible = barScroll.visible,
+                        enter = fadeIn(motion.defaultEffectsSpec()) + expandVertically(motion.defaultSpatialSpec(), expandFrom = Alignment.Top),
+                        exit = fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.defaultSpatialSpec(), shrinkTowards = Alignment.Top),
+                    ) {
+                        Column {
+                            // Like the web's sidebar: on the page background, separated by a `line` rule.
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Tabs(nav, rail = false)
+                        }
                     }
                 }
             },
@@ -284,7 +300,7 @@ private fun App(c: AppContainer, connected: Boolean) {
                     NavHost(
                         nav,
                         startDestination = if (connected) LibraryRoute() else SetupRoute,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().nestedScroll(barScroll.connection),
                         // Material shared axis X: spatial motion forwards and backwards, with a short fade.
                         enterTransition = { sharedAxisEnter(PageMotion) },
                         exitTransition = { sharedAxisExit(PageMotion) },
