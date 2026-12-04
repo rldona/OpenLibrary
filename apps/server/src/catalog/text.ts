@@ -11,7 +11,9 @@ export const fold = (s: string | null | undefined) =>
 export function authorSortKey(authors: string[]): string {
   const first = authors[0];
   if (!first) return '￿';
-  const clean = first.replace(/[«"(].*$/, '').trim();
+  // Cut at the first «, " or ( without a backtracking regex (linear on any input).
+  const cut = first.search(/[«"(]/);
+  const clean = (cut < 0 ? first : first.slice(0, cut)).trim();
   const parts = clean.split(/\s+/);
   return `${fold(parts[parts.length - 1])} ${fold(clean)}`;
 }
