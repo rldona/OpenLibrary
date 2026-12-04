@@ -24,7 +24,7 @@ export async function makeApp(
   const advance = (ms: number) => {
     clock.t = new Date(clock.t.getTime() + ms);
   };
-  return { app, db, config, advance, dataDir };
+  return { app, db, config, advance, dataDir, now };
 }
 
 /** By default tests have no Internet access. */

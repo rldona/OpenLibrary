@@ -261,8 +261,8 @@ describe('passkeys', () => {
   describe('recovery codes and the lockout', () => {
     const login = (app: App, password: string, recoveryCode: string, ip: string) =>
       call(app, 'POST', '/auth/login', { password, recoveryCode }, undefined, ip);
-    const known = (db: Awaited<ReturnType<typeof makeApp>>['db'], ip: string) =>
-      new AuthService(db, 1000).isKnown(ip);
+    const known = ({ db, now }: Awaited<ReturnType<typeof makeApp>>, ip: string) =>
+      new AuthService(db, 1000, now).isKnown(ip);
 
     it('a right password with wrong codes is locked after as many attempts as a wrong password', async () => {
       const { app, codes } = await withPasskey();
@@ -283,17 +283,19 @@ describe('passkeys', () => {
     });
 
     it('a right password with a wrong code does not make the address known', async () => {
-      const { app, db } = await withPasskey();
+      const h = await withPasskey();
+      const { app } = h;
       expect((await login(app, PASSWORD, 'zzzz-zzzz-zzzz', '10.2.0.1')).status).toBe(401);
-      expect(known(db, '10.2.0.1')).toBe(false);
+      expect(known(h, '10.2.0.1')).toBe(false);
     });
 
     it('password and code both right sign in, clear the failures and make the address known', async () => {
-      const { app, db, codes } = await withPasskey();
+      const h = await withPasskey();
+      const { app, codes } = h;
       const ip = '10.3.0.1';
       for (let i = 0; i < 3; i++) expect((await login(app, PASSWORD, 'zzzz-zzzz-zzzz', ip)).status).toBe(401);
       expect((await login(app, PASSWORD, codes[0]!, ip)).status).toBe(200);
-      expect(known(db, ip)).toBe(true);
+      expect(known(h, ip)).toBe(true);
       // The counter started over: four more failures stay below the lockout.
       for (let i = 0; i < 4; i++) expect((await login(app, PASSWORD, 'zzzz-zzzz-zzzz', ip)).status).toBe(401);
     });

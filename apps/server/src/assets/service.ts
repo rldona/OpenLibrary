@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp, { type Metadata, type Sharp } from 'sharp';
 import { eq } from 'drizzle-orm';
-import type { AssetDTO } from '@openlibrary/contracts';
+import { SHA256_RE, type AssetDTO } from '@openlibrary/contracts';
 import type { Db } from '../db/client.js';
 import { assets } from '../db/schema.js';
 import { badRequest, HttpError } from '../errors.js';
@@ -33,8 +33,19 @@ export class AssetService {
     private readonly fetchImpl: Fetch = fetch,
   ) {}
 
+  /**
+   * Path of a stored cover. The id comes from requests, so it is checked before it touches the file
+   * system: only a SHA-256 in hex is accepted (no `..`, separators, absolute paths or NUL bytes), and
+   * the resolved path must stay inside the assets directory.
+   */
   pathOf(id: string, size: 'full' | 'thumb'): string {
-    return path.join(this.dir, id.slice(0, 2), `${id}${size === 'thumb' ? '.thumb' : ''}.jpg`);
+    if (id.includes('\0') || id.includes('..') || path.isAbsolute(id) || !SHA256_RE.test(id)) {
+      throw badRequest('validation.invalidAssetId');
+    }
+    const base = path.resolve(this.dir);
+    const file = path.resolve(base, id.slice(0, 2), `${id}${size === 'thumb' ? '.thumb' : ''}.jpg`);
+    if (!file.startsWith(base + path.sep)) throw badRequest('validation.invalidAssetId');
+    return file;
   }
 
   get(id: string) {

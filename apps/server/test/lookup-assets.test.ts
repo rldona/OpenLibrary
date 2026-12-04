@@ -1,9 +1,11 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { withCheckDigit } from '@openlibrary/contracts';
 import { makeApp, ORIGIN, webClient } from './helpers.js';
 import type { Fetch } from '../src/lookup/providers.js';
+import { AssetService } from '../src/assets/service.js';
 
 const ISBN = withCheckDigit('978843222147');
 const json = (body: unknown, status = 200) =>
@@ -190,5 +192,44 @@ describe('covers', () => {
     expect(ok.status).toBe(201);
     expect((await c.post('/assets/fetch', { url: 'https://evil.example/x.jpg' })).status).toBe(400);
     expect((await c.post('/assets/fetch', { url: 'http://covers.openlibrary.org/x.jpg' })).status).toBe(400);
+  });
+
+  it('never reads files outside the assets directory (path traversal)', async () => {
+    const { app, dataDir } = await makeApp();
+    fs.writeFileSync(path.join(dataDir, 'secret.jpg'), 'secret');
+    const login = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      headers: { origin: ORIGIN },
+      payload: { password: 'correct horse battery staple' },
+    });
+    const cookie = login.cookies.find((x) => x.name === 'ol_session')!.value;
+    for (const id of [
+      '..%2Fsecret',
+      '..%2F..%2F..%2Fetc%2Fpasswd',
+      '%2Fetc%2Fpasswd',
+      `${'a'.repeat(64)}%00`,
+      `..%2F${'a'.repeat(62)}`,
+    ]) {
+      const res = await app.inject({
+        url: `/api/v1/assets/${id}?size=full`,
+        cookies: { ol_session: cookie },
+      });
+      expect(res.statusCode, id).toBe(400);
+      expect(res.body).not.toContain('secret');
+    }
+
+    const service = new AssetService(null as never, path.join(dataDir, 'assets'));
+    for (const id of [
+      '../secret',
+      '/etc/passwd',
+      `${'a'.repeat(64)}\0`,
+      `../${'a'.repeat(61)}`,
+      'A'.repeat(64),
+    ]) {
+      expect(() => service.pathOf(id, 'full'), id).toThrow();
+    }
+    const ok = service.pathOf('a'.repeat(64), 'thumb');
+    expect(ok.startsWith(path.resolve(dataDir, 'assets') + path.sep)).toBe(true);
   });
 });
