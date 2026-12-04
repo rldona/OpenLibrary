@@ -312,9 +312,9 @@ describe('IPv6 clients count as their /64', () => {
   });
 
   it('a success from one address makes its whole /64 known', async () => {
-    const { app, db, config } = await makeApp({ env: { TRUST_PROXY: 'x-real-ip' } });
+    const { app, db, config, now } = await makeApp({ env: { TRUST_PROXY: 'x-real-ip' } });
     expect((await from(app, '2001:db8:1:2::1', PASSWORD)).statusCode).toBe(200);
-    const auth = new AuthService(db, config.sessionTtlMs);
+    const auth = new AuthService(db, config.sessionTtlMs, now);
     expect(auth.isKnown(throttleKey('2001:db8:1:2:abcd::9'))).toBe(true);
     expect(auth.isKnown(throttleKey('2001:db8:1:3::1'))).toBe(false);
   });
