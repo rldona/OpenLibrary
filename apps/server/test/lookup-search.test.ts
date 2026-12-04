@@ -279,7 +279,7 @@ describe('metadata search by title/author', () => {
     const urls: string[] = [];
     const fetchImpl = (async (input: string | URL | Request) => {
       urls.push(String(input));
-      if (String(input).includes('openlibrary.org')) return json({ numFound: 0, docs: [] });
+      if (new URL(String(input)).hostname === 'openlibrary.org') return json({ numFound: 0, docs: [] });
       return emptyGoogle();
     }) as Fetch;
     const { app } = await makeApp({ fetch: fetchImpl, env: { GOOGLE_BOOKS_API_KEY: 'test-key' } });

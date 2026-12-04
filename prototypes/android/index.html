@@ -340,7 +340,7 @@ function runSync(manual) {
     if (sync.conflictNext && ops.length) {
       const c = (sync.lastNote && A.copy(sync.lastNote)) || S.copies.find(x => A.work(A.ed(x.editionId).workId).title === 'Rayuela');
       sync.conflicts.push({ id: 'k' + Date.now(), copyId: c.id, entity: `Notas de ${c.code} · ${A.work(A.ed(c.editionId).workId).title}`, web: c.notes && sync.lastNote === c.id ? 'Nota escrita desde la web anoche (3 nov, 22:10).' : 'Leer en el orden del tablero de dirección.', android: c.notes || 'Voy por el capítulo 73; seguir el orden saltado.' });
-      sync.log.unshift(`${now()} PUSH lote ${batch}: 1 op en conflicto (campo «notas» cambiado también en la web) ⚠`.replace('⚠', '⚠'));
+      sync.log.unshift(`${now()} PUSH lote ${batch}: 1 op en conflicto (campo «notas» cambiado también en la web) ⚠`);
       sync.conflictNext = false;
     }
     sync.log.unshift(`${now()} PUSH lote ${batch} (${ops.length} ops) → ${dupes ? `${ops.length} ya aplicadas (idempotente), 0 duplicados` : `${ops.length} aplicadas`} ✓`);
