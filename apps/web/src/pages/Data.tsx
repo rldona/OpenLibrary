@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   API_PREFIX,
-  BACKUP_STALE_DAYS,
   IMPORT_ENTITIES,
   IMPORT_MAX_BYTES,
   type ImportIssue,
@@ -70,7 +69,7 @@ function Backups() {
       {stale ? (
         <Banner kind="warn">
           {lastSuccessAt
-            ? t('data.backupStale', { date: fmtDateTime(lastSuccessAt), days: BACKUP_STALE_DAYS })
+            ? t('data.backupStale', { date: fmtDateTime(lastSuccessAt) })
             : t('data.backupNever')}
         </Banner>
       ) : (

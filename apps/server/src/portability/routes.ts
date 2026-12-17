@@ -11,7 +11,13 @@ import type { ImportService } from './import.js';
 /** Export, import and backup status. All of them require a session. */
 export async function portabilityRoutes(
   app: FastifyInstance,
-  opts: { exporter: ExportService; importer: ImportService; dataDir: string; now: () => Date },
+  opts: {
+    exporter: ExportService;
+    importer: ImportService;
+    dataDir: string;
+    weeklyBackup: boolean;
+    now: () => Date;
+  },
 ) {
   const { exporter, importer } = opts;
   app.addHook('preHandler', async (req) => {
@@ -63,6 +69,8 @@ export async function portabilityRoutes(
       // never backed up
     }
     const age = lastSuccessAt ? opts.now().getTime() - Date.parse(lastSuccessAt) : Infinity;
-    return { lastSuccessAt, stale: age > BACKUP_STALE_DAYS * 86_400_000 };
+    // Keep the same two days of grace beyond the expected interval.
+    const staleDays = BACKUP_STALE_DAYS + (opts.weeklyBackup ? 6 : 0);
+    return { lastSuccessAt, stale: age > staleDays * 86_400_000 };
   });
 }

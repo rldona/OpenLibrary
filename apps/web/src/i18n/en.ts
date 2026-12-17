@@ -381,12 +381,11 @@ export const en = {
   'data.subtitle': 'Take your library with you, bring one in, and check the backups.',
   'data.backups': 'Backups',
   'data.backupOk': 'Last backup: {date}.',
-  'data.backupStale':
-    'The last backup is from {date}, more than {days} days ago. Check the backup timer on the server.',
+  'data.backupStale': 'The backup is overdue. Last backup: {date}. Check the backup schedule on the server.',
   'data.backupNever':
-    'There is no backup yet. Set up the nightly backup on the server (see the deployment runbook).',
+    'There is no backup yet. Set up scheduled backups on the server (see the deployment runbook).',
   'data.backupHint':
-    'Backups run every night on the server. To restore one, run deploy/scripts/restore.sh on the server: devices resync on their own afterwards.',
+    'To restore a backup, run deploy/scripts/restore.sh on the server: devices resync on their own afterwards.',
   'data.drive.title': 'Backups to Google Drive',
   'data.drive.hint':
     'Copies the library and the covers to a folder in your Google Drive, away from the server. The app only sees the files it creates there.',

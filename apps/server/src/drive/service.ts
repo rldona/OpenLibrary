@@ -87,6 +87,7 @@ export class DriveBackupService {
   private client: DriveClient | null = null;
   private readonly states = new Map<string, number>();
   private timer: NodeJS.Timeout | null = null;
+  private schedulerStarted = false;
 
   constructor(
     private readonly db: Db,
@@ -141,6 +142,7 @@ export class DriveBackupService {
 
   setInterval(minutes: DriveBackupInterval): void {
     setMeta(this.db, M.interval, String(minutes));
+    this.scheduleNext();
   }
 
   /** Changes whenever catalog data or covers change (or a backup is restored). */
@@ -219,6 +221,7 @@ export class DriveBackupService {
       });
       deleteMeta(this.db, M.lastError);
       this.log.info({}, 'google drive connected');
+      this.scheduleNext();
       return 'connected';
     } catch (e) {
       this.log.warn({ err: (e as Error).message }, 'google drive connection failed');
@@ -234,6 +237,7 @@ export class DriveBackupService {
     deleteMeta(this.db, M.lastError);
     deleteMeta(this.db, M.fingerprint);
     this.log.info({}, 'google drive disconnected');
+    this.scheduleNext();
   }
 
   // ---------- running ----------
@@ -249,6 +253,8 @@ export class DriveBackupService {
     if (!s || !this.oauth) throw new HttpError(409, 'drive-not-connected', 'errors.driveNotConnected');
     this.running = this.doRun(s).finally(() => {
       this.running = null;
+      // A manual failure can bring the next automatic attempt forward by days.
+      if (this.timer) this.scheduleNext();
     });
     return this.running;
   }
@@ -369,25 +375,54 @@ export class DriveBackupService {
 
   // ---------- scheduler ----------
 
+  private get intervalMs(): number {
+    const minutes = this.interval;
+    if (!minutes) return 0;
+    const floor = this.config.driveBackupMinIntervalMinutes;
+    const retryFloor = floor > 60 && getMeta(this.db, M.lastError) ? 60 : floor;
+    return Math.max(minutes, retryFloor) * 60_000;
+  }
+
+  private remainingMs(intervalMs: number): number {
+    const last = Date.parse(getMeta(this.db, M.lastAttemptAt) ?? '');
+    return Number.isFinite(last) ? Math.max(0, intervalMs - (this.now().getTime() - last)) : 0;
+  }
+
   /** Runs an automatic backup if one is due and something changed (or the last one failed). */
   async tick(): Promise<RunResult | null> {
-    const interval = this.interval;
-    if (!interval || this.running || !this.oauth || !this.readState()) return null;
-    const last = getMeta(this.db, M.lastAttemptAt);
-    if (last && this.now().getTime() - new Date(last).getTime() < interval * 60_000) return null;
+    const interval = this.intervalMs;
+    if (!interval || this.running || !this.oauth || this.remainingMs(interval) || !this.readState())
+      return null;
     const failed = !!getMeta(this.db, M.lastError);
     if (!failed && getMeta(this.db, M.fingerprint) === this.fingerprint()) return null;
     return this.run().catch(() => null);
   }
 
   startScheduler(): void {
-    if (this.timer) return;
-    this.timer = setInterval(() => void this.tick(), TICK_MS);
-    this.timer.unref();
+    this.schedulerStarted = true;
+    this.scheduleNext();
+  }
+
+  private scheduleNext(afterTick = false): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    if (!this.schedulerStarted || !this.oauth) return;
+    const interval = this.intervalMs;
+    if (!interval || !this.readState()) return;
+    // Sleep until eligible. With no changes, check again at most an hour later.
+    const wait = this.remainingMs(interval) || (afterTick ? Math.min(interval, 3600_000) : TICK_MS);
+    this.timer = setTimeout(
+      () => {
+        this.timer = null;
+        void this.tick().finally(() => this.scheduleNext(true));
+      },
+      Math.min(wait, interval),
+    ).unref();
   }
 
   async stopScheduler(): Promise<void> {
-    if (this.timer) clearInterval(this.timer);
+    this.schedulerStarted = false;
+    if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     await this.idle();
   }

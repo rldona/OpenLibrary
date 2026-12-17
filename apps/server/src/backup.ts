@@ -60,14 +60,14 @@ const realTimers: Timers = {
 };
 
 const DAY_MS = 24 * 60 * 60_000;
-/** Nightly run at this hour, UTC. */
+/** Scheduled run at this hour, UTC. */
 const RUN_AT_UTC_HOUR = 3;
 
 /**
- * Nightly backup inside the server process, for hosts without a scheduler of their own (Railway):
+ * Scheduled backup inside the server process, for hosts without a scheduler of their own (Railway):
  * snapshot to `backups/library.db` (the same file the CLI `backup` and restic use), integrity check,
  * a dated copy `backups/library-YYYY-MM-DD.db` keeping the newest `keep`, then `backups/last-success`
- * (read by GET /backups/status). Runs at boot too when the last success is more than a day old.
+ * (read by GET /backups/status). Catch up once at boot if overdue.
  * Covers (`assets/`) are not copied: this layer only protects the database.
  */
 export class BackupScheduler {
@@ -81,6 +81,7 @@ export class BackupScheduler {
       db: Db;
       dataDir: string;
       keep: number;
+      schedule?: 'daily' | 'weekly';
       log: BackupLog;
       now?: () => Date;
       timers?: Timers;
@@ -108,18 +109,27 @@ export class BackupScheduler {
     }
   }
 
-  /** When the next backup should run: now if the last success is missing or a day old, else tonight. */
+  /** Weekly catch-up follows calendar slots, even if the previous run was itself late. */
   nextRunAt(): Date {
     const now = this.now();
     const last = this.lastSuccess();
-    if (!last || now.getTime() - last.getTime() >= DAY_MS) return now;
+    if (!last) return now;
     const next = new Date(now);
     next.setUTCHours(RUN_AT_UTC_HOUR, 0, 0, 0);
+    if (this.opts.schedule === 'weekly') {
+      next.setUTCDate(next.getUTCDate() - ((next.getUTCDay() + 6) % 7));
+      if (next > now) next.setUTCDate(next.getUTCDate() - 7);
+      if (last < next) return now;
+      next.setUTCDate(next.getUTCDate() + 7);
+      return next;
+    }
+    if (now.getTime() - last.getTime() >= DAY_MS) return now;
     if (next <= now) next.setTime(next.getTime() + DAY_MS);
     return next;
   }
 
   start(): this {
+    if (this.handle !== undefined || this.running) return this;
     this.stopped = false;
     this.schedule();
     return this;
@@ -139,12 +149,12 @@ export class BackupScheduler {
     return this.running;
   }
 
-  private schedule(): void {
+  private schedule(retry = false): void {
     if (this.stopped) return;
-    const wait = Math.max(0, this.nextRunAt().getTime() - this.now().getTime());
+    const wait = retry ? 3600_000 : Math.max(0, this.nextRunAt().getTime() - this.now().getTime());
     this.handle = this.timers.set(() => {
       this.handle = undefined;
-      void this.runOnce().then(() => this.schedule());
+      void this.runOnce().then((ok) => this.schedule(!ok));
     }, wait);
   }
 

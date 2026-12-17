@@ -7,7 +7,15 @@ import { openDb } from '../src/db/client.js';
 import { makeApp, webClient } from './helpers.js';
 
 /** A fake clock and timers: nothing runs until the test fires the pending timer. */
-function harness(opts: { lastSuccess?: string; keep?: number; check?: (f: string) => string } = {}) {
+function harness(
+  opts: {
+    lastSuccess?: string;
+    keep?: number;
+    check?: (f: string) => string;
+    schedule?: 'daily' | 'weekly';
+    start?: string;
+  } = {},
+) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ol-backup-'));
   const db = openDb(path.join(dataDir, 'library.db'));
   const backups = path.join(dataDir, 'backups');
@@ -15,7 +23,7 @@ function harness(opts: { lastSuccess?: string; keep?: number; check?: (f: string
     fs.mkdirSync(backups, { recursive: true });
     fs.writeFileSync(path.join(backups, 'last-success'), `${opts.lastSuccess}\n`);
   }
-  const clock = { t: new Date('2026-11-11T15:00:00Z').getTime() };
+  const clock = { t: new Date(opts.start ?? '2026-11-11T15:00:00Z').getTime() };
   const pending: { fn: () => void; ms: number }[] = [];
   const timers: Timers = {
     set: (fn, ms) => pending.push({ fn, ms }),
@@ -30,6 +38,7 @@ function harness(opts: { lastSuccess?: string; keep?: number; check?: (f: string
     db,
     dataDir,
     keep: opts.keep ?? 7,
+    ...(opts.schedule ? { schedule: opts.schedule } : {}),
     log,
     now: () => new Date(clock.t),
     timers,
@@ -118,11 +127,12 @@ describe('in-process backups', () => {
     expect(String((err.obj as { err: Error }).err.message)).toContain('integrity check');
   });
 
-  it('a failed run is retried the next night and keeps the schedule going', async () => {
-    const h = harness({ check: () => 'broken' });
+  it('daily: a failed run is retried one hour later, not immediately', async () => {
+    const h = harness({ schedule: 'daily', check: () => 'broken' });
     h.scheduler.start();
     await h.fire();
-    expect(h.pending.map((p) => p.ms)).toEqual([0]);
+    await new Promise((r) => setImmediate(r));
+    expect(h.pending.map((p) => p.ms)).toEqual([3600_000]);
   });
 
   it('GET /backups/status reflects the in-process backup', async () => {
@@ -141,5 +151,90 @@ describe('in-process backups', () => {
       lastSuccessAt: '2026-11-04T09:00:00.000Z',
       stale: false,
     });
+  });
+});
+
+describe('weekly in-process backups', () => {
+  // 2026-11-08 is a Sunday, 2026-11-09 a Monday.
+  it('on Sunday waits for Monday 03:00 UTC', () => {
+    const h = harness({
+      schedule: 'weekly',
+      start: '2026-11-08T12:00:00Z',
+      lastSuccess: '2026-11-02T03:00:00Z',
+    });
+    h.scheduler.start();
+    expect(h.pending.map((p) => p.ms)).toEqual([15 * 3600_000]);
+  });
+
+  it('on Monday before 03:00 still belongs to the previous slot: no run until 03:00', () => {
+    const h = harness({
+      schedule: 'weekly',
+      start: '2026-11-09T01:00:00Z',
+      lastSuccess: '2026-11-02T03:00:00Z',
+    });
+    h.scheduler.start();
+    expect(h.pending.map((p) => p.ms)).toEqual([2 * 3600_000]);
+  });
+
+  it('recovers a missed slot once at boot without duplicating it', async () => {
+    const h = harness({
+      schedule: 'weekly',
+      start: '2026-11-11T15:00:00Z',
+      lastSuccess: '2026-11-02T03:00:00Z',
+    });
+    h.scheduler.start();
+    expect(h.pending.map((p) => p.ms)).toEqual([0]);
+    await h.fire();
+    expect(h.files()).toContain('library-2026-11-11.db');
+    // Next slot: Monday 2026-11-16 03:00 UTC, not a day later.
+    expect(h.pending.map((p) => p.ms)).toEqual([4 * 24 * 3600_000 + 12 * 3600_000]);
+    // A second start() does not stack another timer.
+    h.scheduler.start();
+    expect(h.pending).toHaveLength(1);
+  });
+
+  it("does not run at boot when this week's slot was already covered", () => {
+    const h = harness({
+      schedule: 'weekly',
+      start: '2026-11-11T15:00:00Z',
+      lastSuccess: '2026-11-09T03:00:10Z',
+    });
+    h.scheduler.start();
+    expect(h.pending.map((p) => p.ms)).toEqual([(4 * 24 + 12) * 3600_000]);
+  });
+
+  it('retries a failed run after one hour, not every tick', async () => {
+    const h = harness({ schedule: 'weekly', check: () => 'broken', lastSuccess: '2026-11-02T03:00:00Z' });
+    h.scheduler.start();
+    await h.fire();
+    await new Promise((r) => setImmediate(r));
+    expect(h.pending.map((p) => p.ms)).toEqual([3600_000]);
+  });
+
+  it('daily keeps the nightly cadence and the status grace of two days', async () => {
+    const h = harness({ schedule: 'daily', lastSuccess: '2026-11-11T03:00:05Z' });
+    h.scheduler.start();
+    expect(h.pending.map((p) => p.ms)).toEqual([12 * 3600_000]);
+  });
+
+  it('GET /backups/status is not stale up to 9 days when weekly, stale after 3 otherwise', async () => {
+    for (const [env, days, stale] of [
+      [{ BACKUP_SCHEDULE: 'weekly' }, 9, false],
+      [{ BACKUP_SCHEDULE: 'weekly' }, 10, true],
+      [{ BACKUP_SCHEDULE: 'off' }, 4, true],
+    ] as const) {
+      const { app, db, dataDir } = await makeApp({ env });
+      const c = await webClient(app);
+      const t = new Date('2026-11-04T10:00:00Z'); // makeApp's fixed clock
+      const sch = new BackupScheduler({
+        db,
+        dataDir,
+        keep: 7,
+        log: { info: () => undefined, error: () => undefined },
+        now: () => new Date(t.getTime() - days * 86_400_000),
+      });
+      await sch.runOnce();
+      expect((await c.get('/backups/status')).body.stale).toBe(stale);
+    }
   });
 });

@@ -30,7 +30,11 @@ export function DriveBackups() {
     queryKey: KEY,
     queryFn: api.driveBackups,
     // Quick polling while a backup runs; otherwise now and then, for the automatic ones.
-    refetchInterval: (query) => (query.state.data?.running ? 1500 : 30_000),
+    refetchInterval: (query) => {
+      const status = query.state.data;
+      if (status?.running) return 1500;
+      return status?.drive.connected && status.intervalMinutes ? 30_000 : false;
+    },
   });
 
   // Back from Google's consent screen: /data?drive=connected|denied|expired|failed

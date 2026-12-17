@@ -40,7 +40,7 @@ being offline and retries the sync later.
 
 On the Hobby plan Railway offers **no volume backups**: the API answers that manual backups and backup schedules "are only available for Pro workspaces". The owner decided (2026-11-11) to accept this, because the library holds nothing sensitive and losing it is acceptable. Since 2026-11-13 there is an optional off-site copy to the owner's Google Drive (below).
 
-The only protection is the server's own nightly snapshot (`BACKUP_SCHEDULE=daily`, `BACKUP_KEEP=7`): every night at 03:00 UTC, and at boot when the last one is more than a day old, it writes `backups/library.db` plus a dated copy, keeping the newest 7, and `backups/last-success` (shown in the web's Import and export page).
+Provisioning sets `BACKUP_SCHEDULE=daily`, `BACKUP_KEEP=7`: at 03:00 UTC and at boot if the last success is missing or at least 24 hours old, the server writes `backups/library.db`, a dated copy and `backups/last-success`. For Monday snapshots at 03:00 UTC use `BACKUP_SCHEDULE=weekly`. For a separate seven-day minimum on automatic Drive backups use `DRIVE_BACKUP_MIN_INTERVAL_MINUTES=10080`. See [deployment runbook §6](deployment-runbook.md) for catch-up, retention and warnings.
 
 - **It protects against** a bad migration, a buggy release or a logical mistake. Restore one of the dated copies over `library.db` (runbook, "Restore") and run `after-restore`.
 - **It does not protect against** losing the volume, the service or the project: the snapshots live on that same volume. Covers (`assets/`) are not in the snapshot at all.
