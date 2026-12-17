@@ -38,10 +38,11 @@ const EnvSchema = z.object({
    */
   GOOGLE_BOOKS_API_KEY: z.string().trim().optional(),
   /**
-   * Nightly database snapshot inside the server process (`daily`), for hosts without a scheduler
+   * Scheduled database snapshot inside the server process, for hosts without a scheduler
    * (Railway). `off` where the host runs its own backups (the Ubuntu deployment: systemd + restic).
    */
-  BACKUP_SCHEDULE: z.enum(['off', 'daily']).default('off'),
+  BACKUP_SCHEDULE: z.enum(['off', 'daily', 'weekly']).default('off'),
+  DRIVE_BACKUP_MIN_INTERVAL_MINUTES: z.coerce.number().int().min(0).max(10080).default(0),
   /** Dated snapshots kept by the in-process backup. */
   BACKUP_KEEP: z.coerce.number().int().min(1).max(90).default(7),
   /**
@@ -84,7 +85,8 @@ export type Config = {
   webDist: string | undefined;
   logLevel: string;
   googleBooksKey: string | undefined;
-  backupSchedule: 'off' | 'daily';
+  backupSchedule: 'off' | 'daily' | 'weekly';
+  driveBackupMinIntervalMinutes: number;
   backupKeep: number;
   /** Google OAuth credentials for Drive backups; null when not set up. */
   google: { clientId: string; clientSecret: string } | null;
@@ -134,6 +136,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: e.LOG_LEVEL,
     googleBooksKey: e.GOOGLE_BOOKS_API_KEY || undefined,
     backupSchedule: e.BACKUP_SCHEDULE,
+    driveBackupMinIntervalMinutes: e.DRIVE_BACKUP_MIN_INTERVAL_MINUTES,
     backupKeep: e.BACKUP_KEEP,
     google:
       e.GOOGLE_OAUTH_CLIENT_ID && e.GOOGLE_OAUTH_CLIENT_SECRET

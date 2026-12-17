@@ -233,6 +233,7 @@ export async function buildApp(deps: {
         exporter: new ExportService(db, assets, config.version, deps.now),
         importer: new ImportService(db, catalog, assets, deps.now),
         dataDir: config.dataDir,
+        weeklyBackup: config.backupSchedule === 'weekly',
         now: deps.now ?? (() => new Date()),
       });
       const stats = new StatsService(db);

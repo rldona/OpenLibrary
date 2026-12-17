@@ -102,7 +102,7 @@ systemctl list-timers openlibrary-backup.timer
 
 The backup runs every night at 03:30 and, if the PC was off, a few minutes after it is switched on.
 
-Keep `BACKUP_SCHEDULE` unset (or `off`) here: restic already takes care of it. Hosts without a scheduler of their own (Railway) set `BACKUP_SCHEDULE=daily`. The server then snapshots the database every night at 03:00 UTC, and at boot when the last success is more than a day old. It writes the snapshot to `backups/library.db`, checks its integrity, keeps the newest `BACKUP_KEEP` (default 7) dated copies `backups/library-YYYY-MM-DD.db` and writes `backups/last-success`. A snapshot that fails the integrity check is discarded and logged as an error; the previous one and `last-success` stay as they were. That layer only covers the database: covers in `assets/` rely on the host's volume backups.
+Keep `BACKUP_SCHEDULE` unset (or `off`) here: restic already takes care of it. Hosts without a scheduler can set `BACKUP_SCHEDULE=daily` (03:00 UTC) or `weekly` (Monday 03:00 UTC). The server keeps `BACKUP_KEEP` dated database snapshots (default 7); a failed integrity check leaves the previous snapshot and success marker intact. Covers in `assets/` need a separate backup. See [deployment runbook §6](deployment-runbook.md) for startup catch-up, warnings and the independent Drive interval limit.
 
 ## 6. Restore
 
@@ -116,7 +116,7 @@ The current state is not deleted: it is set aside as `library.db.before-restore-
 
 **Recommended drill** after installing: take a backup, change the password, restore and check the previous one is back. The same steps run automatically in the server tests (`apps/server/test/restore-drill.test.ts`).
 
-The web's **Import and export** page shows when the last backup finished (from `backups/last-success`, written by `backup.sh`) and warns if it is older than 3 days. From there you can also download the full export (zip with every record and cover): keep one outside the PC from time to time. Importing it into a new installation is the logical restore (design document §9).
+The web's **Import and export** page shows when the last backup finished (from `backups/last-success`, written by `backup.sh`) and warns if it is older than 3 days (9 for the in-process weekly schedule). From there you can also download the full export (zip with every record and cover): keep one outside the PC from time to time. Importing it into a new installation is the logical restore (design document §9).
 
 ## 7. Day-to-day operation
 
@@ -141,4 +141,3 @@ The web's **Import and export** page shows when the last backup finished (from `
 ## 9. Android app and passkeys
 
 The Android app, its build-time default server and passkeys work the same as on Railway: see [deployment-runbook.md](deployment-runbook.md), "Building the Android app" and "Passkeys". Passkeys need a certificate from a public CA on the hostname, which `tailscale serve` provides, and `ANDROID_CERT_SHA256` in `deploy/.env` for the Android app.
-

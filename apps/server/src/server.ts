@@ -36,8 +36,9 @@ app.log.info(
 
 app.drive.startScheduler();
 
-if (config.backupSchedule === 'daily') {
+if (config.backupSchedule !== 'off') {
   backups = new BackupScheduler({
+    schedule: config.backupSchedule,
     db,
     dataDir: config.dataDir,
     keep: config.backupKeep,

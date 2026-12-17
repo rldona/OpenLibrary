@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import Database from 'better-sqlite3';
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { filesToPrune, KEEP_DAYS, KEEP_RECENT, ROOT_FOLDER } from '../src/drive/service.js';
 import type { Fetch } from '../src/lookup/providers.js';
 import { makeApp, ORIGIN, webClient } from './helpers.js';
@@ -377,6 +377,102 @@ describe('backups to Google Drive', () => {
     expect(r.body.drive.connected).toBe(false);
     expect(fs.existsSync(s.config.driveStateFile)).toBe(false);
     expect(s.google.state.revoked.has('rt-good')).toBe(true);
+  });
+});
+
+describe('weekly minimum for Drive backups', () => {
+  const WEEK = 7 * 24 * 60;
+
+  it('manual runs ignore the minimum interval', async () => {
+    const s = await setup({ ...GOOGLE, DRIVE_BACKUP_MIN_INTERVAL_MINUTES: String(WEEK) });
+    await connect(s);
+    await expect(s.app.drive.run()).resolves.toBeDefined();
+    s.advance(60_000);
+    await s.c.post('/books', { work: { title: 'A' }, edition: {}, copy: {} });
+    await expect(s.app.drive.run()).resolves.toBeDefined();
+  });
+
+  it('automatic runs wait for the minimum even with a shorter chosen interval', async () => {
+    const s = await setup({ ...GOOGLE, DRIVE_BACKUP_MIN_INTERVAL_MINUTES: String(WEEK) });
+    await connect(s);
+    await s.c.put('/backups/drive/settings', { intervalMinutes: 5 });
+    expect(await s.app.drive.tick()).not.toBeNull(); // never backed up
+    await s.c.post('/books', { work: { title: 'B' }, edition: {}, copy: {} });
+    s.advance(60 * 60_000);
+    expect(await s.app.drive.tick()).toBeNull(); // 5 min chosen, but a week required
+    s.advance(WEEK * 60_000);
+    expect(await s.app.drive.tick()).not.toBeNull();
+  });
+
+  it('with no changes nothing is uploaded when the week passes', async () => {
+    const s = await setup({ ...GOOGLE, DRIVE_BACKUP_MIN_INTERVAL_MINUTES: String(WEEK) });
+    await connect(s);
+    await s.c.put('/backups/drive/settings', { intervalMinutes: 5 });
+    expect(await s.app.drive.tick()).not.toBeNull();
+    s.advance(WEEK * 60_000 + 1);
+    expect(await s.app.drive.tick()).toBeNull();
+  });
+
+  it('the scheduler does not wake up before the minimum has elapsed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const s = await setup({ ...GOOGLE, DRIVE_BACKUP_MIN_INTERVAL_MINUTES: String(WEEK) });
+      await connect(s);
+      await s.c.put('/backups/drive/settings', { intervalMinutes: 5 });
+      await s.app.drive.run();
+      const tick = vi.spyOn(s.app.drive, 'tick');
+      s.app.drive.startScheduler();
+      await vi.advanceTimersByTimeAsync(24 * 3600_000);
+      expect(tick).not.toHaveBeenCalled();
+      await s.app.drive.stopScheduler();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('after a failed upload it retries in 1 h, not at 7 days and not sooner', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const s = await setup({ ...GOOGLE, DRIVE_BACKUP_MIN_INTERVAL_MINUTES: String(WEEK) });
+      await connect(s);
+      await s.c.put('/backups/drive/settings', { intervalMinutes: 5 });
+      await s.app.drive.run();
+      await s.c.post('/books', { work: { title: 'C' }, edition: {}, copy: {} });
+      s.advance(WEEK * 60_000);
+      s.google.state.down = true;
+      expect(await s.app.drive.tick()).toBeNull(); // attempt fails
+      expect((await s.c.get('/backups/drive')).body.lastError).toBe('Google Drive cannot be reached.');
+
+      s.google.state.down = false;
+      s.advance(59 * 60_000);
+      expect(await s.app.drive.tick()).toBeNull(); // < 1 h: too early
+      s.advance(60_000);
+      expect(await s.app.drive.tick()).not.toBeNull(); // 1 h: retried, far before 7 days
+      expect((await s.c.get('/backups/drive')).body.lastError).toBeNull();
+
+      // The scheduler sleeps exactly until that retry window after a failure.
+      await s.c.post('/books', { work: { title: 'D' }, edition: {}, copy: {} });
+      s.google.state.down = true;
+      s.advance(WEEK * 60_000);
+      expect(await s.app.drive.tick()).toBeNull(); // fails again
+      expect((await s.c.get('/backups/drive')).body.lastError).not.toBeNull();
+      const tick = vi.spyOn(s.app.drive, 'tick');
+      s.app.drive.startScheduler();
+      await vi.advanceTimersByTimeAsync(59 * 60_000);
+      expect(tick).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(tick).toHaveBeenCalledTimes(1);
+      await s.app.drive.stopScheduler();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('automatic backups stay off when the interval is off, whatever the minimum', async () => {
+    const s = await setup({ ...GOOGLE, DRIVE_BACKUP_MIN_INTERVAL_MINUTES: String(WEEK) });
+    await connect(s);
+    s.advance(WEEK * 60_000 * 2);
+    expect(await s.app.drive.tick()).toBeNull();
   });
 });
 

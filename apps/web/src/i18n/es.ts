@@ -388,11 +388,11 @@ export const es: Record<keyof typeof en, string> = {
   'data.backups': 'Copias de seguridad',
   'data.backupOk': 'Última copia: {date}.',
   'data.backupStale':
-    'La última copia es del {date}, hace más de {days} días. Revisa el temporizador de copias en el servidor.',
+    'La copia está atrasada. Última copia: {date}. Revisa la programación de copias en el servidor.',
   'data.backupNever':
-    'Todavía no hay ninguna copia. Configura la copia nocturna en el servidor (mira el runbook de despliegue).',
+    'Todavía no hay ninguna copia. Programa las copias en el servidor (mira el runbook de despliegue).',
   'data.backupHint':
-    'Las copias se hacen cada noche en el servidor. Para restaurar una, ejecuta deploy/scripts/restore.sh en el servidor: después los dispositivos se resincronizan solos.',
+    'Para restaurar una copia, ejecuta deploy/scripts/restore.sh en el servidor: después los dispositivos se resincronizan solos.',
   'data.drive.title': 'Copias en Google Drive',
   'data.drive.hint':
     'Copia la biblioteca y las portadas en una carpeta de tu Google Drive, fuera del servidor. La app solo ve los archivos que ella crea allí.',
