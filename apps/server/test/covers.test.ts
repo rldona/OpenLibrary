@@ -162,7 +162,7 @@ describe('cover search', () => {
     // Neither other books by the author nor a study guide by someone else.
     expect(urls(found).join()).not.toMatch(/angel|guide|\/21-L/);
     // The ISBNs of the other editions in that language are asked to Google in one request.
-    const google = calls.filter((u) => u.startsWith('https://books.google.com'));
+    const google = calls.filter((u) => new URL(u).hostname === 'books.google.com');
     expect(google).toHaveLength(1);
     expect(new URL(google[0]!).searchParams.get('bibkeys')).toBe(
       [OWN, OTHER, NO_COVER].map((i) => `ISBN:${i}`).join(','),
