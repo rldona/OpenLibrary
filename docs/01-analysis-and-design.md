@@ -301,7 +301,7 @@ Base: `https://openlibrary.<tailnet>.ts.net/api/v1` · JSON · errors as RFC 945
   "existing": null, "errors": [] }
 ```
 
-**Full export format** (`library.json`, `"format": "openlibrary"`, versioned `format_version: 1`, schemas in `packages/contracts/src/portability.ts`): arrays `works, editions, copies, locations, reading_sessions, quotes, wishlist, assets` of live records (camelCase fields as in the API, without `version`) with ID-based relations; covers under `assets/<id>.jpg`. Re-importable without loss (it is also the "logical" restore format).
+**Full export format** (`library.json`, `"format": "openlibrary"`, versioned `format_version: 1`, schemas in `packages/contracts/src/portability.ts`): arrays `works, editions, copies, locations, reading_sessions, quotes, wishlist, ebooks, assets` of live records (camelCase fields as in the API, without `version`) with ID-based relations; covers under `assets/<id>.jpg`. Re-importable without loss (it is also the "logical" restore format).
 
 **Import rules**: an id already in the library is a duplicate (skipped, so importing twice changes nothing); an edition whose ISBN exists is a duplicate and its copies/readings/quotes go to the existing edition and work; a record that fails validation or needs a record that is neither in the file nor in the library is invalid; optional links to something missing (location, cover, copy of a quote…) are dropped with a warning; copy codes are kept and a taken code gets a new one. Every created record goes to the change log, so devices pull it. The CSV (one row per copy, columns in `CSV_COLUMNS`, `,` or `;`) creates works, editions, copies, location paths and the latest reading; a row without `code`/`copy_id` for a book already in the library is taken as a duplicate.
 

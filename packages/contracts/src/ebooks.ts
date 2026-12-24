@@ -32,7 +32,7 @@ export type EbookFormat = {
   link: string | null;
 };
 /** What the owner may correct; the rest of a book is what Drive has. */
-const EbookFields = z.object({
+export const EbookFields = z.object({
   ...WorkFields.pick({ title: true, subtitle: true, authors: true, series: true, seriesIndex: true }).shape,
   ...EditionFields.pick({
     publisher: true,
@@ -45,7 +45,7 @@ const EbookFields = z.object({
 export type EbookFields = z.infer<typeof EbookFields>;
 export type EbookField = keyof EbookFields;
 /** What only the owner says about a book: the files know nothing of it, so it is not a correction. */
-const EbookMarks = z.object({
+export const EbookMarks = z.object({
   favorite: z.boolean().default(false),
   /** Out of the list: a file that is not a book, for example. It stays in Drive. */
   hidden: z.boolean().default(false),

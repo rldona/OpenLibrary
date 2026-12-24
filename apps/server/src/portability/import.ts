@@ -8,6 +8,8 @@
  *    to the existing edition and work, so nothing is duplicated and nothing is lost.
  *  - A record that fails validation, or needs a record that is neither in the file nor in the library, is
  *    invalid. Optional links to something missing (a location, a cover…) are dropped with a warning.
+ *  - An ebook that is not there with the same id but whose Drive files are (the list was made again) gets the
+ *    owner's corrections and marks it does not have (ebooks/service.ts, `restore`).
  *  - Ids, dates, copy codes and statuses are kept. A copy code already taken gets a new one (warning).
  *  - Every created record goes to the change log, so devices receive it in their next pull.
  */
@@ -20,6 +22,7 @@ import {
   CSV_PATH_SEPARATOR,
   EditionFields,
   ExportCopy,
+  ExportEbook,
   ExportEdition,
   ExportFile,
   ExportLocation,
@@ -49,6 +52,8 @@ import { tr } from '../i18n.js';
 import type { AssetService } from '../assets/service.js';
 import { recordChange, TABLES, type EntityName, type Tx } from '../catalog/changes.js';
 import { workDerived, type CatalogService } from '../catalog/service.js';
+import type { EbooksService } from '../ebooks/service.js';
+import { formatOf } from '../ebooks/group.js';
 import { authorSortKey, fold } from '../catalog/text.js';
 import { parseCsv } from './csv.js';
 
@@ -93,6 +98,10 @@ class Report {
     });
   }
 
+  updated(entity: ImportEntity) {
+    this.counts[entity].updated = (this.counts[entity].updated ?? 0) + 1;
+  }
+
   created(entity: ImportEntity) {
     this.counts[entity].created++;
   }
@@ -123,6 +132,7 @@ export class ImportService {
     private readonly db: Db,
     private readonly catalog: CatalogService,
     private readonly assetFiles: AssetService,
+    private readonly ebooks: EbooksService,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -402,6 +412,31 @@ export class ImportService {
         }
         ins.wish(v);
         report.created('wishes');
+      });
+
+      // ---- Ebooks.
+      const taken = new Set<string>();
+      file.ebooks.forEach((raw, i) => {
+        const v = report.parse(ExportEbook, raw, 'ebooks', i + 1, label(raw, 'title'));
+        if (!v) return;
+        const lbl = { id: v.id, label: label(raw, 'title') };
+        const files = v.files.filter((f) => formatOf(f.name));
+        if (!files.length) return report.add('invalid', 'ebooks', i + 1, lbl, 'import.ebookWithoutFiles');
+        let missing = false;
+        if (!coverOk(v.corrections.coverAssetId ?? null)) {
+          delete v.corrections.coverAssetId;
+          missing = true;
+        }
+        for (const f of files) {
+          if (coverOk(f.coverAssetId)) continue;
+          // Read again from the file when the folder is connected.
+          Object.assign(f, { coverAssetId: null, readState: 'pending' });
+          missing = true;
+        }
+        const done = this.ebooks.restore({ ...v, files }, sid, taken);
+        if (done === 'duplicate') return report.add('duplicate', 'ebooks', i + 1, lbl, 'import.duplicateId');
+        if (missing) report.add('warning', 'ebooks', i + 1, lbl, 'import.coverMissing');
+        report[done]('ebooks');
       });
       return report.result(opts.dryRun, source);
     });

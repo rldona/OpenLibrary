@@ -8,7 +8,7 @@
  * After a look, the data and covers of the new files are read in the background, and what the owner
  * corrected (`ownerFields`) is never overwritten.
  */
-import { and, eq, gt, isNotNull, isNull, ne } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, ne, notInArray } from 'drizzle-orm';
 import {
   EBOOK_KINDS,
   EBOOKS_STALE_MINUTES,
@@ -19,11 +19,13 @@ import {
   type EbookFields,
   type EbookFolders,
   type EbookFormat,
+  type EbookMarks,
   type EbookPage,
   type EbookPatch,
   type EbookQuery,
   type EbookRemovalAnswer,
   type EbookSource,
+  type ExportEbook,
   type Params,
 } from '@openlibrary/contracts';
 import type { z } from 'zod';
@@ -546,7 +548,6 @@ export class EbooksService {
       const b = this.row(id);
       const cover = fields.coverAssetId;
       if (cover && !this.assets.get(cover)) throw badRequest('errors.coverNotFound');
-      const corrected = { ...b, ...fields };
       const changed = (Object.keys(fields) as (keyof typeof fields)[]).filter(
         (k) => fields[k] !== undefined && !equal(b[k], fields[k]),
       );
@@ -561,15 +562,93 @@ export class EbooksService {
           });
       }
       const corrections = changed.filter((k): k is EbookField => !MARKS.has(k));
-      const ownerFields = [...new Set([...b.ownerFields, ...corrections])]
-        .filter((k) => !useFile.includes(k))
-        .sort();
-      const next = { ...corrected, ownerFields };
-      const files = this.filesOf(id);
-      const after = files.length ? fromFiles(next, files) : sorted(next);
-      this.write(b, { ...fields, ownerFields, ...after }, sessionId);
+      this.correct(b, fields, corrections, useFile, sessionId);
     });
     return this.get(id);
+  }
+
+  /** Writes the owner's words over what the files say. False if nothing changes. */
+  private correct(
+    b: EbookRow,
+    fields: Partial<EbookFields & EbookMarks>,
+    corrections: EbookField[],
+    useFile: EbookField[],
+    sessionId: string | null,
+  ): boolean {
+    const ownerFields = [...new Set([...b.ownerFields, ...corrections])]
+      .filter((k) => !useFile.includes(k))
+      .sort();
+    const next = { ...b, ...fields, ownerFields };
+    const files = this.filesOf(b.id);
+    const after = files.length ? fromFiles(next, files) : sorted(next);
+    return this.write(b, { ...fields, ownerFields, ...after }, sessionId);
+  }
+
+  /**
+   * Brings back a book of an export. If the list was made again it has another id: its Drive files tell it,
+   * and it gets the corrections and marks it does not have. `taken`: the books of this import so far. Call it
+   * inside a transaction.
+   */
+  restore(
+    v: z.output<typeof ExportEbook>,
+    sessionId: string | null,
+    taken: Set<string>,
+  ): 'created' | 'updated' | 'duplicate' {
+    const byId = this.db.select().from(ebooks).where(eq(ebooks.id, v.id)).get();
+    if (byId && !byId.deletedAt) {
+      taken.add(byId.id);
+      return 'duplicate';
+    }
+    const { corrections, files, ...book } = v;
+    const corrected = Object.keys(corrections) as EbookField[];
+
+    const there = this.bookWith(files, taken);
+    if (there) {
+      taken.add(there.id);
+      const own = corrected.filter((k) => !there.ownerFields.includes(k));
+      const fields = {
+        ...Object.fromEntries(own.map((k) => [k, corrections[k]])),
+        ...(v.favorite && { favorite: true }),
+        ...(v.hidden && { hidden: true }),
+        ...(!there.notes && { notes: v.notes }),
+      };
+      return this.correct(there, fields, own, [], sessionId) ? 'updated' : 'duplicate';
+    }
+
+    // The id of a deleted book is not used again.
+    const id = byId ? uuidv7() : v.id;
+    taken.add(id);
+    const rows = files.map((f): FileRow => {
+      const { format, kind } = formatOf(f.name)!;
+      return { ...f, format, kind, ebookId: id, absentSince: null, goneAt: null };
+    });
+    const said = { ...describe(rows), ...corrections, ownerFields: corrected.sort() };
+    const row = { ...book, ...sorted(said), id, version: 1, deletedAt: null, missingSince: null };
+    const full: EbookRow = { ...row, formats: formatsOf(rows), folderPath: shownFolder(rows) };
+    this.db.insert(ebooks).values(full).run();
+    for (const r of rows) this.db.insert(ebookFiles).values(r).run();
+    recordChange(this.db, 'ebook', id, 'create', 1, full, this.now().toISOString(), sessionId);
+    return 'created';
+  }
+
+  /**
+   * The book that has one of these files, by its id in Drive or by its content. The folder may have the same
+   * content twice, as two books: a book already taken is not found by its content.
+   */
+  private bookWith(files: { id: string; md5: string | null }[], taken: Set<string>): EbookRow | undefined {
+    const md5 = files.flatMap((f) => f.md5 ?? []);
+    const ids = files.map((f) => f.id);
+    const content = and(inArray(ebookFiles.md5, md5), notInArray(ebooks.id, [...taken]));
+    for (const same of [inArray(ebookFiles.id, ids), content]) {
+      const found = this.db
+        .select({ book: ebooks })
+        .from(ebookFiles)
+        .innerJoin(ebooks, eq(ebookFiles.ebookId, ebooks.id))
+        .where(and(same, isNull(ebooks.deletedAt)))
+        .get();
+      if (found) return found.book;
+    }
+    return undefined;
   }
 
   /** Fields the owner changed from another session after a version of the book. */
@@ -690,9 +769,11 @@ const sorted = <T extends Pick<EbookFields, 'title' | 'authors'>>(b: T) => ({
 function fromFiles(b: EbookRow, files: FileRow[]) {
   const data = describe(files);
   const own = Object.fromEntries(b.ownerFields.map((k) => [k, b[k]])) as Partial<EbookFields>;
-  const shown = [...files].sort((x, y) => (x.absentSince ? 1 : 0) - (y.absentSince ? 1 : 0))[0]!;
-  return { ...sorted({ ...data, ...own }), formats: formatsOf(files), folderPath: shown.folderPath };
+  return { ...sorted({ ...data, ...own }), formats: formatsOf(files), folderPath: shownFolder(files) };
 }
+
+const shownFolder = (files: FileRow[]) =>
+  [...files].sort((x, y) => (x.absentSince ? 1 : 0) - (y.absentSince ? 1 : 0))[0]!.folderPath;
 
 /** Same content: what was read from one is true for the other. */
 const sameContent = (a: RemoteFile | FileRow, b: RemoteFile | FileRow) =>

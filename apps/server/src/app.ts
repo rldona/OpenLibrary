@@ -244,7 +244,7 @@ export async function buildApp(deps: {
       await api.register(ebookRoutes, { ebooks });
       await api.register(portabilityRoutes, {
         exporter: new ExportService(db, assets, config.version, deps.now),
-        importer: new ImportService(db, catalog, assets, deps.now),
+        importer: new ImportService(db, catalog, assets, ebooks, deps.now),
         dataDir: config.dataDir,
         weeklyBackup: config.backupSchedule === 'weekly',
         now: deps.now ?? (() => new Date()),
