@@ -294,7 +294,7 @@ Server: ebooks are in the change log, `/sync/snapshot`, `/sync/pull` and `openap
 - The form sends only the fields that changed, because each one sent becomes a correction. A cover can be a photo or come from the gallery; looking for one online stays on the web.
 - A cover that finishes downloading is drawn at once on every screen (`CoverStore.has`): before, it appeared only when the screen was opened again.
 
-Not there yet: "Also on paper" (§19), the digital line in the statistics, the export and the demo data.
+Not there yet: "Also on paper" (§19), the digital line in the statistics (§20), the export (§21) and the demo data (§22).
 
 ## 18. Favorites, notes and hiding
 
@@ -323,3 +323,34 @@ It prefers missing a match to inventing one: "Los enemigos del comercio II" is n
 - **Server** (`ebooks/paper.ts`): `paper` in every ebook (the work's id, or null; the ISBN's work first if there are several) and `GET /ebooks?work={id}`, the ebooks of a work without the hidden ones. `paper` is not in the sync.
 - **Android** (`core/Paper.kt`) calculates the same from its own copy, offline. Both are checked with the same cases, `packages/contracts/fixtures/paper-match.json`: change the rules in both, and add the case there.
 - The ebook lists say "Paper" next to the formats, and the details have "Also on paper". A book on paper says "Also digital" in its details only: the library's covers already carry the heart, the rating and the copies.
+
+## 20. The digital line in the statistics
+
+"381 digital books", with how many there are of each kind and how many are also on paper (§19), and a way into the ebooks. It is apart: no figure of the books on paper changes (ER4).
+
+- `GET /stats` has `digital`: `books`, `kinds` and `alsoPaper`. Hidden ebooks, and those missing from Drive, do not count, so the total is the one of the section. A book with an EPUB and an audiobook is one book, and counts in both kinds.
+- Android calculates it offline from its own copy (`computeStats`); `StatsParityTest` checks it against the server's, on a library with a hidden ebook, a missing one and one whose paper copy was given away.
+- The web shows it inside the "Collection" card; Android, as a card of its own under the number of books, and tapping it opens all the ebooks, without the filters left on before. Without ebooks nothing is shown.
+
+## 21. Export and import
+
+`library.json` has an `ebooks` section and the zip carries their covers; the format version is still 1, because older servers ignore the section. The CSV does not have them: it is one row per copy.
+
+- **What is exported**: the books on the list and the hidden ones, not those missing from Drive. Each has its marks, its `corrections` (only the fields the owner corrected) and its `files`: Drive id, name, folder, size, MD5, link, dates and what was read inside. The other data (title, authors…) is there for whoever reads the file; the import works it out again from the files. Neither the key nor the chosen folder is exported, and the books themselves stay in Drive.
+- **Into an empty installation** the list comes back as it was, with the same ids, without a key and without reading Drive. Connecting the folder afterwards recognises every file, so nothing is downloaded again.
+- **Into a list that was made again** (other ids), a book is recognised by the Drive id of its files, or by their MD5 if they were uploaded again. It gets the corrections and marks it does not have; what the owner corrected since stays. The report counts these as "Completed" (`updated`).
+- **With the same id** it is already there and nothing changes, like any other record. So importing an old export does not undo what was changed later in the same list.
+- Two files with the same content may be two books. A book already matched or created in an import is not matched again by content.
+- A list that was deleted comes back under new ids, because phones have already been told that the old ones are gone.
+- Without its image (`library.json` on its own), a cover is left out with a warning and read again once the folder is connected.
+- Importing books that are not in the connected folder brings them in, and the next looks take them away as usual, asking first if they are many (§3).
+
+The covers of the wishes were missing from the zip; they are in it now.
+
+## 22. Demo data
+
+`demo-data en|es` also loads 12 ebooks (`src/demo.ts`), made to show what the section does: several formats of one book, the four kinds, a series, two favorites, notes, a file with a poor name corrected by hand, a hidden one, and two that are also on paper. They go in through `restore`, as if they came from an export.
+
+- Their files are not in any Drive, so they have no "Open in Drive" and no covers, and the section says that no folder is connected.
+- The command stops if there are ebooks already or a folder is connected, even with no books on paper: made-up ebooks never go into the owner's list. It loads everything or nothing.
+- Connecting a real folder afterwards takes them away like any other missing file; as they are more than ten, it asks first (§3).

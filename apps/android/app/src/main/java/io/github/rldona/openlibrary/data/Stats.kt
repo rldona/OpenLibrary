@@ -1,5 +1,8 @@
 package io.github.rldona.openlibrary.data
 
+import io.github.rldona.openlibrary.core.PaperIndex
+import io.github.rldona.openlibrary.core.ebookKinds
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 
 /*
@@ -38,6 +41,11 @@ data class ReadingStats(
 
 @Serializable data class YearCopies(val year: Int, val copies: Int)
 
+@Serializable data class KindCount(val kind: String, val count: Int)
+
+/** The ebooks on show, apart from every other figure. */
+@Serializable data class DigitalStats(val books: Int, val kinds: List<KindCount>, val alsoPaper: Int)
+
 @Serializable
 data class Stats(
     val collection: CollectionStats,
@@ -47,6 +55,7 @@ data class Stats(
     val subjects: List<CountBy>,
     val languages: List<CountBy>,
     val wishlistOpen: Int,
+    val digital: DigitalStats,
 )
 
 private const val TOP = 10
@@ -94,6 +103,9 @@ suspend fun computeStats(db: AppDatabase): Stats {
     }
     val languages = edsIn.groupingBy { eds.getValue(it).language ?: "" }.eachCount()
 
+    val ebooks = db.ebooks().all().first().filter { !it.hidden }
+    val paper = PaperIndex(db.ebooks().paperBooks().first())
+
     return Stats(
         collection = CollectionStats(
             works = worksIn.size,
@@ -120,5 +132,10 @@ suspend fun computeStats(db: AppDatabase): Stats {
         subjects = rank(subjects),
         languages = rank(languages, Int.MAX_VALUE),
         wishlistOpen = d.allWishes().count { it.status == "open" },
+        digital = DigitalStats(
+            books = ebooks.size,
+            kinds = ebookKinds(ebooks).map { (kind, n) -> KindCount(kind, n) },
+            alsoPaper = ebooks.count { paper.worksOf(it).isNotEmpty() },
+        ),
     )
 }

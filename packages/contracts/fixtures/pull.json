@@ -1,8 +1,8 @@
 {
-  "epoch": "f0b38f97-923f-4b49-992d-848ada6f994c",
+  "epoch": "5e59e1fb-ace5-441b-aec4-6e86bc6f02f3",
   "works": [
     {
-      "id": "01a2a858-017f-764f-b8fd-6fdbbd3d3891",
+      "id": "01a2a889-d30f-7aa1-88fb-5be4659e908d",
       "version": 2,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -26,9 +26,9 @@
   "quotes": [],
   "ebooks": [
     {
-      "id": "01a2a858-0198-7c6d-8605-3fd81e0000ad",
+      "id": "01a2a889-d327-7203-bf98-99245f845c8f",
       "version": 2,
-      "createdAt": "2026-12-24T13:57:49.592Z",
+      "createdAt": "2026-12-24T14:52:14.503Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
       "title": "Abel Sánchez",
       "authors": ["Miguel de Unamuno"],
@@ -61,37 +61,37 @@
         }
       ],
       "folderPath": "Novelas",
-      "addedAt": "2026-12-24T13:57:49.592Z"
+      "addedAt": "2026-12-24T14:52:14.503Z"
     }
   ],
   "deleted": [
     {
       "entity": "work",
-      "id": "01a2a858-0185-77dc-b176-bb5aeafaead6",
+      "id": "01a2a889-d315-71fa-97e8-96aad8685e8a",
       "version": 2,
       "deletedAt": "2026-11-04T10:00:00.000Z"
     },
     {
       "entity": "edition",
-      "id": "01a2a858-0186-72e4-863f-e08eb77e8283",
+      "id": "01a2a889-d316-7aad-b030-6a1bb78e8440",
       "version": 2,
       "deletedAt": "2026-11-04T10:00:00.000Z"
     },
     {
       "entity": "copy",
-      "id": "01a2a858-0186-774d-a4ea-61eca970f68e",
+      "id": "01a2a889-d316-7cd0-8f4e-5ae9a3f2838b",
       "version": 2,
       "deletedAt": "2026-11-04T10:00:00.000Z"
     },
     {
       "entity": "wish",
-      "id": "01a2a858-0198-7734-845e-f1b6acb2fa33",
+      "id": "01a2a889-d326-767d-b64e-ddda472039a4",
       "version": 2,
       "deletedAt": "2026-11-04T10:00:00.000Z"
     },
     {
       "entity": "quote",
-      "id": "01a2a858-0195-75d0-93d0-dbd499cbdff2",
+      "id": "01a2a889-d323-7ff5-9689-6be3750267e2",
       "version": 2,
       "deletedAt": "2026-11-04T10:00:00.000Z"
     }

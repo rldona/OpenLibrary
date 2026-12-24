@@ -1,10 +1,10 @@
 {
-  "epoch": "5e3bb36d-c0d8-4241-92d2-0a78ae985a65",
+  "epoch": "df189674-1ee4-4c78-ae1a-12a451b9d451",
   "cursor": 29,
   "serverTime": "2026-11-04T10:00:00.000Z",
   "works": [
     {
-      "id": "01a2a858-01bd-794f-8639-dfad71a950a4",
+      "id": "01a2a889-d34c-7d48-8ec4-810ff5316f75",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -20,7 +20,7 @@
       "favorite": false
     },
     {
-      "id": "01a2a858-01bf-776d-ac24-5420d3b0f904",
+      "id": "01a2a889-d34e-76db-8c50-d9ed2ff8a89f",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -36,7 +36,7 @@
       "favorite": false
     },
     {
-      "id": "01a2a858-01c2-7ed0-8601-e79b6fd32d4c",
+      "id": "01a2a889-d350-7623-9589-675b804d9075",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -52,7 +52,7 @@
       "favorite": false
     },
     {
-      "id": "01a2a858-01c5-76c5-af57-d98c6191ca22",
+      "id": "01a2a889-d355-704b-9de4-71eb25b96518",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -70,11 +70,11 @@
   ],
   "editions": [
     {
-      "id": "01a2a858-01bd-7afa-bbfe-5589fc55f548",
+      "id": "01a2a889-d34c-73ee-ad99-2f4d362f9c0f",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "workId": "01a2a858-01bd-794f-8639-dfad71a950a4",
+      "workId": "01a2a889-d34c-7d48-8ec4-810ff5316f75",
       "title": null,
       "subtitle": null,
       "publisher": null,
@@ -88,11 +88,11 @@
       "metadataSource": null
     },
     {
-      "id": "01a2a858-01bf-7972-aca1-06a4bc99f048",
+      "id": "01a2a889-d34f-7dc6-8ff8-129008d46181",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "workId": "01a2a858-01bf-776d-ac24-5420d3b0f904",
+      "workId": "01a2a889-d34e-76db-8c50-d9ed2ff8a89f",
       "title": null,
       "subtitle": null,
       "publisher": null,
@@ -106,11 +106,11 @@
       "metadataSource": null
     },
     {
-      "id": "01a2a858-01c2-776d-9e49-43d7a581db24",
+      "id": "01a2a889-d351-7b76-936b-c52df2a3278d",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "workId": "01a2a858-01c2-7ed0-8601-e79b6fd32d4c",
+      "workId": "01a2a889-d350-7623-9589-675b804d9075",
       "title": null,
       "subtitle": null,
       "publisher": null,
@@ -124,11 +124,11 @@
       "metadataSource": null
     },
     {
-      "id": "01a2a858-01c6-7139-85c7-cb75e631f003",
+      "id": "01a2a889-d355-73a3-be43-e4a23e1a2c6e",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "workId": "01a2a858-01c5-76c5-af57-d98c6191ca22",
+      "workId": "01a2a889-d355-704b-9de4-71eb25b96518",
       "title": null,
       "subtitle": null,
       "publisher": null,
@@ -144,13 +144,13 @@
   ],
   "copies": [
     {
-      "id": "01a2a858-01be-7a3c-93f7-8a45aa6a2264",
+      "id": "01a2a889-d34c-726c-ae63-366abad4fae1",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "editionId": "01a2a858-01bd-7afa-bbfe-5589fc55f548",
+      "editionId": "01a2a889-d34c-73ee-ad99-2f4d362f9c0f",
       "code": "EJ-0001",
-      "locationId": "01a2a858-01bc-7f85-8fe7-eb08c02826fe",
+      "locationId": "01a2a889-d34b-7d37-81c3-84002eab9f52",
       "condition": "good",
       "acquiredOn": "2023-02-01",
       "priceCents": 1000,
@@ -161,11 +161,11 @@
       "retiredOn": null
     },
     {
-      "id": "01a2a858-01c0-7c1a-9bc4-3f9287ddf529",
+      "id": "01a2a889-d34f-7e16-aa8d-c4a1ef2eb8c5",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "editionId": "01a2a858-01bf-7972-aca1-06a4bc99f048",
+      "editionId": "01a2a889-d34f-7dc6-8ff8-129008d46181",
       "code": "EJ-0002",
       "locationId": null,
       "condition": "good",
@@ -178,11 +178,11 @@
       "retiredOn": null
     },
     {
-      "id": "01a2a858-01c2-7d67-9b66-fa394b3aee37",
+      "id": "01a2a889-d351-7d9c-8d6c-94d6b8045646",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "editionId": "01a2a858-01c2-776d-9e49-43d7a581db24",
+      "editionId": "01a2a889-d351-7b76-936b-c52df2a3278d",
       "code": "EJ-0003",
       "locationId": null,
       "condition": "good",
@@ -195,11 +195,11 @@
       "retiredOn": null
     },
     {
-      "id": "01a2a858-01c6-775e-919a-9060c878964e",
+      "id": "01a2a889-d355-7aa7-a070-0def10577d51",
       "version": 2,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "editionId": "01a2a858-01c6-7139-85c7-cb75e631f003",
+      "editionId": "01a2a889-d355-73a3-be43-e4a23e1a2c6e",
       "code": "EJ-0005",
       "locationId": null,
       "condition": "good",
@@ -212,11 +212,11 @@
       "retiredOn": "2026-11-04"
     },
     {
-      "id": "01a2a858-01c7-79ac-8548-4d610cdb84d8",
+      "id": "01a2a889-d35c-7afc-a5a5-3a469bcf2c88",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "editionId": "01a2a858-01bd-7afa-bbfe-5589fc55f548",
+      "editionId": "01a2a889-d34c-73ee-ad99-2f4d362f9c0f",
       "code": "EJ-0006",
       "locationId": null,
       "condition": "good",
@@ -231,7 +231,7 @@
   ],
   "locations": [
     {
-      "id": "01a2a858-01bc-7f85-8fe7-eb08c02826fe",
+      "id": "01a2a889-d34b-7d37-81c3-84002eab9f52",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -243,11 +243,11 @@
   ],
   "readings": [
     {
-      "id": "01a2a858-01cb-7aec-8e5c-2a74ff069c37",
+      "id": "01a2a889-d360-706d-850d-70e55a3acd06",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "copyId": "01a2a858-01be-7a3c-93f7-8a45aa6a2264",
+      "copyId": "01a2a889-d34c-726c-ae63-366abad4fae1",
       "status": "read",
       "startedOn": null,
       "finishedOn": "2023-03-01",
@@ -255,11 +255,11 @@
       "notes": ""
     },
     {
-      "id": "01a2a858-01cd-746a-8327-f055673b6f5d",
+      "id": "01a2a889-d361-7574-b2a2-51d81abceaf7",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "copyId": "01a2a858-01be-7a3c-93f7-8a45aa6a2264",
+      "copyId": "01a2a889-d34c-726c-ae63-366abad4fae1",
       "status": "read",
       "startedOn": null,
       "finishedOn": "2025-01-10",
@@ -267,11 +267,11 @@
       "notes": ""
     },
     {
-      "id": "01a2a858-01d4-7615-8a14-478635d0d8f1",
+      "id": "01a2a889-d363-7230-86b5-83e63bc427f8",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "copyId": "01a2a858-01c0-7c1a-9bc4-3f9287ddf529",
+      "copyId": "01a2a889-d34f-7e16-aa8d-c4a1ef2eb8c5",
       "status": "abandoned",
       "startedOn": null,
       "finishedOn": null,
@@ -279,11 +279,11 @@
       "notes": ""
     },
     {
-      "id": "01a2a858-01d5-7981-ad3e-70d9922255ad",
+      "id": "01a2a889-d364-7545-96d8-8a2f7258d953",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "copyId": "01a2a858-01c2-7d67-9b66-fa394b3aee37",
+      "copyId": "01a2a889-d351-7d9c-8d6c-94d6b8045646",
       "status": "reading",
       "startedOn": "2026-11-04",
       "finishedOn": null,
@@ -291,11 +291,11 @@
       "notes": ""
     },
     {
-      "id": "01a2a858-01d6-74b5-9aed-a0281dc9609a",
+      "id": "01a2a889-d365-7daf-9deb-514edc8c39f8",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "copyId": "01a2a858-01c6-775e-919a-9060c878964e",
+      "copyId": "01a2a889-d355-7aa7-a070-0def10577d51",
       "status": "read",
       "startedOn": null,
       "finishedOn": "2025-02-02",
@@ -305,7 +305,7 @@
   ],
   "wishes": [
     {
-      "id": "01a2a858-01d7-7317-9529-108761b12060",
+      "id": "01a2a889-d366-77e6-964b-4057cbad7c73",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -321,5 +321,137 @@
     }
   ],
   "quotes": [],
-  "ebooks": []
+  "ebooks": [
+    {
+      "id": "01a2a889-d367-7509-89e3-a3679c672298",
+      "version": 1,
+      "createdAt": "2025-03-01T00:00:00.000Z",
+      "updatedAt": "2025-03-01T00:00:00.000Z",
+      "title": "La tía Tula",
+      "authors": ["Unamuno"],
+      "subtitle": null,
+      "series": null,
+      "seriesIndex": null,
+      "language": null,
+      "publisher": null,
+      "publishedYear": null,
+      "isbn13": null,
+      "coverAssetId": null,
+      "ownerFields": [],
+      "favorite": false,
+      "hidden": false,
+      "notes": "",
+      "formats": [
+        {
+          "format": "pdf",
+          "kind": "pdf",
+          "size": 1000,
+          "files": 1,
+          "link": null
+        }
+      ],
+      "folderPath": "",
+      "addedAt": "2025-03-01T00:00:00.000Z"
+    },
+    {
+      "id": "01a2a889-d367-763d-84d5-553a726fe50e",
+      "version": 1,
+      "createdAt": "2025-03-01T00:00:00.000Z",
+      "updatedAt": "2025-03-01T00:00:00.000Z",
+      "title": "Niebla",
+      "authors": ["Unamuno"],
+      "subtitle": null,
+      "series": null,
+      "seriesIndex": null,
+      "language": null,
+      "publisher": null,
+      "publishedYear": null,
+      "isbn13": null,
+      "coverAssetId": null,
+      "ownerFields": [],
+      "favorite": false,
+      "hidden": false,
+      "notes": "",
+      "formats": [
+        {
+          "format": "epub",
+          "kind": "ebook",
+          "size": 1000,
+          "files": 1,
+          "link": null
+        },
+        {
+          "format": "m4b",
+          "kind": "audiobook",
+          "size": 1000,
+          "files": 1,
+          "link": null
+        }
+      ],
+      "folderPath": "",
+      "addedAt": "2025-03-01T00:00:00.000Z"
+    },
+    {
+      "id": "01a2a889-d367-77aa-88ee-b04d6ffdf278",
+      "version": 1,
+      "createdAt": "2025-03-01T00:00:00.000Z",
+      "updatedAt": "2025-03-01T00:00:00.000Z",
+      "title": "Dune",
+      "authors": ["Frank Herbert"],
+      "subtitle": null,
+      "series": null,
+      "seriesIndex": null,
+      "language": null,
+      "publisher": null,
+      "publishedYear": null,
+      "isbn13": null,
+      "coverAssetId": null,
+      "ownerFields": [],
+      "favorite": false,
+      "hidden": true,
+      "notes": "",
+      "formats": [
+        {
+          "format": "epub",
+          "kind": "ebook",
+          "size": 1000,
+          "files": 1,
+          "link": null
+        }
+      ],
+      "folderPath": "",
+      "addedAt": "2025-03-01T00:00:00.000Z"
+    },
+    {
+      "id": "01a2a889-d367-7f38-9845-0ed291fc232e",
+      "version": 1,
+      "createdAt": "2025-03-01T00:00:00.000Z",
+      "updatedAt": "2025-03-01T00:00:00.000Z",
+      "title": "Regalado",
+      "authors": ["Anónimo"],
+      "subtitle": null,
+      "series": null,
+      "seriesIndex": null,
+      "language": null,
+      "publisher": null,
+      "publishedYear": null,
+      "isbn13": null,
+      "coverAssetId": null,
+      "ownerFields": [],
+      "favorite": false,
+      "hidden": false,
+      "notes": "",
+      "formats": [
+        {
+          "format": "epub",
+          "kind": "ebook",
+          "size": 1000,
+          "files": 1,
+          "link": null
+        }
+      ],
+      "folderPath": "",
+      "addedAt": "2025-03-01T00:00:00.000Z"
+    }
+  ]
 }

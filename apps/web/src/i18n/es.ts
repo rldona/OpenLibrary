@@ -369,6 +369,10 @@ export const es: Record<keyof typeof en, string> = {
   'stats.subjects': 'Géneros',
   'stats.languages': 'Idiomas',
   'stats.unknownLanguage': 'Desconocido',
+  'stats.digital.one': '{n} libro digital',
+  'stats.digital.other': '{n} libros digitales',
+  'stats.alsoPaper': '{n} también en papel',
+  'stats.seeEbooks': 'Ver los ebooks',
   'stats.none': 'Nada todavía.',
 
   'drawer.label': 'Ficha del libro',
@@ -544,11 +548,11 @@ export const es: Record<keyof typeof en, string> = {
   'data.drive.disconnected': 'Google Drive desconectado',
   'data.export': 'Exportar',
   'data.exportHint':
-    'La exportación completa es un zip con todos los libros, ejemplares, ubicaciones, lecturas, citas, deseos y portadas. Puedes importarla aquí o en una instalación nueva.',
+    'La exportación completa es un zip con todos los libros, ejemplares, ubicaciones, lecturas, citas, deseos, ebooks y portadas. De los ebooks guarda la lista y lo que has escrito tú, no los archivos. Puedes importarla aquí o en una instalación nueva.',
   'data.exportFull': 'Exportación completa (zip)',
   'data.exportCsv': 'Hoja de cálculo (CSV)',
   'data.exportCsvHint':
-    'El CSV tiene una fila por ejemplar, para hojas de cálculo. No guarda las citas, la lista de deseos ni todo el historial de lectura.',
+    'El CSV tiene una fila por ejemplar, para hojas de cálculo. No guarda las citas, la lista de deseos, los ebooks ni todo el historial de lectura.',
   'data.import': 'Importar',
   'data.importHint':
     'Una exportación de OpenLibrary (zip o JSON) o un CSV con las mismas columnas que el CSV exportado (al menos «title»). Primero ves lo que se importaría; nada cambia hasta que confirmas.',
@@ -562,6 +566,7 @@ export const es: Record<keyof typeof en, string> = {
   'data.importDone': 'Hecho: {n} registros importados.',
   'data.imported': '{n} registros importados',
   'data.created': 'Nuevos',
+  'data.updated': 'Completados',
   'data.duplicates': 'Ya estaban',
   'data.invalid': 'No válidos',
   'data.issues': '{n} avisos',
@@ -578,6 +583,7 @@ export const es: Record<keyof typeof en, string> = {
   'data.entity.readings': 'Lecturas',
   'data.entity.quotes': 'Citas',
   'data.entity.wishes': 'Deseos',
+  'data.entity.ebooks': 'Ebooks',
   'data.entity.assets': 'Portadas',
   'a11y.skipToContent': 'Saltar al contenido',
   'a11y.mainNav': 'Menú principal',

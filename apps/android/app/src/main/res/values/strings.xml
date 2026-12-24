@@ -214,6 +214,7 @@
     <string name="data_duplicates">Already there</string>
     <string name="data_entity_assets">Covers</string>
     <string name="data_entity_copies">Copies</string>
+    <string name="data_entity_ebooks">Ebooks</string>
     <string name="data_entity_editions">Editions</string>
     <string name="data_entity_locations">Locations</string>
     <string name="data_entity_quotes">Quotes</string>
@@ -222,9 +223,9 @@
     <string name="data_entity_works">Works</string>
     <string name="data_export">Export</string>
     <string name="data_exportCsv">Spreadsheet (CSV)</string>
-    <string name="data_exportCsvHint">The CSV has one row per copy, for spreadsheets. It does not keep quotes, the wishlist or the full reading history.</string>
+    <string name="data_exportCsvHint">The CSV has one row per copy, for spreadsheets. It does not keep quotes, the wishlist, the ebooks or the full reading history.</string>
     <string name="data_exportFull">Full export (zip)</string>
-    <string name="data_exportHint">The full export is a zip with every book, copy, location, reading, quote, wish and cover. You can import it here or into a new installation.</string>
+    <string name="data_exportHint">The full export is a zip with every book, copy, location, reading, quote, wish, ebook and cover. Of the ebooks it keeps the list and what you wrote, not the files. You can import it here or into a new installation.</string>
     <string name="data_import">Import</string>
     <string name="data_importDone">Done: {n} records imported.</string>
     <string name="data_imported">{n} records imported</string>
@@ -241,6 +242,7 @@
     <string name="data_record">{entity} #{n}</string>
     <string name="data_subtitle">Take your library with you, bring one in, and check the backups.</string>
     <string name="data_tooLarge">The file is larger than {mb} MB.</string>
+    <string name="data_updated">Completed</string>
     <string name="detail_back">Back</string>
     <string name="detail_complete">Complete</string>
     <string name="detail_copyN">Copy {code}</string>
@@ -804,14 +806,18 @@
     <string name="stats_acquiredIncludesRetired_other">Includes {n} retired copies</string>
     <string name="stats_addedSince">added since {year}</string>
     <string name="stats_allAddedIn">all added in {year}</string>
+    <string name="stats_alsoPaper">{n} also on paper</string>
     <string name="stats_authors">Authors</string>
     <string name="stats_averageRating">Average rating</string>
     <string name="stats_booksWord_one">book</string>
     <string name="stats_booksWord_other">books</string>
     <string name="stats_collection">Collection</string>
     <string name="stats_copies">Copies</string>
+    <string name="stats_digital_one">{n} digital book</string>
+    <string name="stats_digital_other">{n} digital books</string>
     <string name="stats_editions">Editions</string>
     <string name="stats_fix_author">without an author</string>
+    <string name="stats_fix_cover">without a cover</string>
     <string name="stats_fix_language">without a language</string>
     <string name="stats_fix_unplaced">not placed on a shelf</string>
     <string name="stats_languages">Languages</string>
@@ -831,6 +837,7 @@
     <string name="stats_readN_other">{n} read</string>
     <string name="stats_retired">Retired</string>
     <string name="stats_seeAll">See all {n}</string>
+    <string name="stats_seeEbooks">See the ebooks</string>
     <string name="stats_sessions">{finished} readings finished · {abandoned} abandoned</string>
     <string name="stats_showAll">Show all ({n})</string>
     <string name="stats_showLess">Show fewer</string>

@@ -61,6 +61,12 @@ export const acquireWish = (w: WishDTO, copyId: string) =>
 export const useWork = (id: string | null) =>
   useQuery({ queryKey: keys.work(id ?? ''), queryFn: () => api.work(id!), enabled: !!id });
 
+/** After any change in the ebooks: the statistics count them. */
+export function invalidateEbooks(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: keys.ebooks });
+  void qc.invalidateQueries({ queryKey: keys.stats });
+}
+
 /** After any catalog change: refresh the listing, facets and locations (counts). */
 export function invalidateCatalog(qc: QueryClient, work?: WorkDetail) {
   if (work) qc.setQueryData(keys.work(work.work.id), work);

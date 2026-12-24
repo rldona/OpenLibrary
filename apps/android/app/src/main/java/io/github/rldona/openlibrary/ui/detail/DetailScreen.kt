@@ -70,6 +70,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -287,6 +288,8 @@ fun DetailScreen(
     onBack: () -> Unit,
     onEdit: (workId: String, editionId: String) -> Unit,
     onCover: (assetId: String, title: String) -> Unit,
+    /** "Change cover": look for another one on the Internet. */
+    onChangeCover: (editionId: String) -> Unit,
     /** A subject was tapped: search the library for it. */
     onSubject: (String) -> Unit = {},
     /** The same book as an ebook. */
@@ -340,6 +343,11 @@ fun DetailScreen(
                                     text = { Text(stringResource(R.string.drawer_editBook)) },
                                     leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                                     onClick = { menu = false; onEdit(work.id, primary.id) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.covers_change)) },
+                                    leadingIcon = { Icon(Icons.Default.ImageSearch, contentDescription = null) },
+                                    onClick = { menu = false; onChangeCover(primary.id) },
                                 )
                                 if (only != null) {
                                     DropdownMenuItem(

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HideImage
+import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -79,6 +80,8 @@ fun AddBookScreen(
     onScanIsbn: () -> Unit,
     onPhoto: () -> Unit,
     onGallery: () -> Unit,
+    /** Look for the cover on the Internet. */
+    onFindCover: () -> Unit,
     onOpenWork: (String) -> Unit,
     onSaved: (String) -> Unit,
     onWishAdded: () -> Unit,
@@ -126,7 +129,7 @@ fun AddBookScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             BookHeader(
-                cover = { CoverMenu(vm, onPhoto, onGallery) },
+                cover = { CoverMenu(vm, onPhoto, onGallery, onFindCover) },
             ) {
                 LabeledField(
                     stringResource(R.string.book_title),
@@ -201,9 +204,9 @@ fun AddBookScreen(
     }
 }
 
-/** The cover slot, with its menu: camera, gallery, or no cover. */
+/** The cover slot, with its menu: camera, gallery, the Internet, or no cover. */
 @Composable
-internal fun CoverMenu(vm: BookFormViewModel, onPhoto: () -> Unit, onGallery: () -> Unit) {
+internal fun CoverMenu(vm: BookFormViewModel, onPhoto: () -> Unit, onGallery: () -> Unit, onFind: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     Box {
         CoverSlot(vm.covers, vm.coverId, vm.title, splitChips(vm.authors), onClick = { open = true })
@@ -217,6 +220,13 @@ internal fun CoverMenu(vm: BookFormViewModel, onPhoto: () -> Unit, onGallery: ()
                 text = { Text(stringResource(R.string.capture_gallery)) },
                 leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
                 onClick = { open = false; onGallery() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.form_findCover)) },
+                leadingIcon = { Icon(Icons.Default.ImageSearch, contentDescription = null) },
+                // Something to search by: a title or a valid ISBN.
+                enabled = vm.coverBook.ownText.isNotEmpty(),
+                onClick = { open = false; onFind() },
             )
             if (vm.photoId != null && !vm.editing) {
                 DropdownMenuItem(

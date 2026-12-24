@@ -190,8 +190,8 @@ class EbooksViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setSort(sort: LibrarySort) = viewModelScope.launch { c.libraryPrefs.setEbookSort(sort) }
 
-    /** Only the ebooks by [name]: whatever was searched or filtered before goes. */
-    fun showAuthor(name: String) {
+    /** Only the ebooks by [name], or all of them: whatever was searched or filtered before goes. */
+    fun showAuthor(name: String?) {
         showHidden(false)
         author.value = name
         searchCleared.value++
