@@ -11,11 +11,12 @@
  * Android sync (F3) reuses this very logic.
  */
 import { and, eq, gt, isNull, ne, or } from 'drizzle-orm';
-import type { ConflictProblem } from '@openlibrary/contracts';
+import type { ConflictProblem, SyncEntity } from '@openlibrary/contracts';
 import type { Db } from '../db/client.js';
 import {
   changeLog,
   copies,
+  ebooks,
   editions,
   locations,
   quotes,
@@ -26,7 +27,7 @@ import {
 import { badRequest, HttpError, notFound } from '../errors.js';
 
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0] | Db;
-export type EntityName = 'work' | 'edition' | 'copy' | 'location' | 'reading' | 'wish' | 'quote';
+export type EntityName = SyncEntity;
 
 export const TABLES = {
   work: works,
@@ -36,6 +37,7 @@ export const TABLES = {
   reading: readingSessions,
   wish: wishlistItems,
   quote: quotes,
+  ebook: ebooks,
 } as const;
 type AnyTable = (typeof TABLES)[EntityName];
 

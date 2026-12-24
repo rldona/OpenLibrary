@@ -71,7 +71,9 @@ import io.github.rldona.openlibrary.ui.components.Cover
 import io.github.rldona.openlibrary.ui.components.ChipsField
 import io.github.rldona.openlibrary.ui.components.splitChips
 import io.github.rldona.openlibrary.ui.components.withDraft
+import io.github.rldona.openlibrary.core.CoverBook
 import java.io.IOException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -460,25 +462,44 @@ class BookFormViewModel(
         }
     }
 
+    /** The provider's cover on its way, so one the user chooses meanwhile is not replaced by it. */
+    private var coverJob: Job? = null
+
     /** Copies the provider's cover to the server and downloads it, so the form can show it. */
-    private fun fetchProviderCover(url: String, source: String?, initial: Boolean = false) =
-        viewModelScope.launch {
-            val s = c.sessions.session.first() ?: return@launch
+    private fun fetchProviderCover(url: String, source: String?, initial: Boolean = false) {
+        coverJob = viewModelScope.launch {
             runCatching {
-                val api = c.api(s.serverUrl, s.token)
-                val id = withTimeout(10_000) { api.fetchAsset(url).id }
-                if (!c.covers.has(id)) c.covers.put(id, withTimeout(10_000) { api.asset(id) })
+                val id = withTimeout(20_000) { c.coverChanges.download(url) }
                 providerCoverId = id
                 providerCoverSource = source
                 // Only the cover, so nothing the user typed meanwhile is taken as unchanged.
                 if (initial) baseline = baseline.copy(providerCoverId = id)
             }
         }
+    }
 
-    /** "Without this cover": the provider's is not wanted. */
+    /** What a cover is looked for with: the book as it is typed now. */
+    val coverBook
+        get() = CoverBook(
+            title.trim(),
+            splitChips(withDraft(authors, authorDraft)),
+            (normalizeIsbn(isbn) as? IsbnResult.Ok)?.isbn13,
+            language.trim().ifEmpty { null },
+        )
+
+    /** A cover found on the Internet (already on the server): shown now, saved with the book. */
+    fun chooseCover(id: String, source: String?) {
+        coverJob?.cancel()
+        photoId = null
+        providerCoverId = id
+        providerCoverSource = source
+    }
+
+    /** "Without this cover": the provider's is not wanted. A book being edited goes back to the one it had. */
     fun dropProviderCover() {
         providerCoverId = null
         coverUrl = null
+        if (editing) photoId = edition?.coverAssetId
     }
 
     /** The provider's cover is copied to the server now if there is a connection; otherwise the book has none. */
@@ -552,6 +573,8 @@ fun BookFormScreen(
     onPhoto: () -> Unit,
     /** Choose the cover from the gallery (the camera screen hosts the picker and the crop editor). */
     onGallery: () -> Unit,
+    /** Look for the cover on the Internet. */
+    onFindCover: () -> Unit,
     onOpenWork: (String) -> Unit,
     onSaved: (String) -> Unit,
     onClose: () -> Unit = {},
@@ -576,7 +599,7 @@ fun BookFormScreen(
             Modifier.fillMaxSize().padding(inner).imePadding().verticalScroll(rememberScrollState()).readableWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            BookHeader(cover = { CoverMenu(vm, onPhoto, onGallery) }) {
+            BookHeader(cover = { CoverMenu(vm, onPhoto, onGallery, onFindCover) }) {
                 LabeledField(stringResource(R.string.book_title), vm.title, { vm.title = it }, error = vm.titleMissing && vm.title.isBlank())
                 LabeledField(stringResource(R.string.book_subtitle), vm.subtitle, { vm.subtitle = it })
             }

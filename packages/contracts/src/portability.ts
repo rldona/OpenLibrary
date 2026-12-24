@@ -5,8 +5,11 @@
  * id, so importing it into an empty installation gives back the same library. Importing `library.json`
  * on its own works too (without covers, unless the target already has them).
  *
+ * Ebooks travel with the Drive files they come from and what was read in them, so the list comes back without
+ * reading Drive again. The folder itself is not exported: it is connected again.
+ *
  * CSV export: one row per copy, for spreadsheets. It loses reading history beyond the latest session,
- * quotes and wishes; importing it creates works, editions, copies and locations.
+ * quotes, wishes and ebooks; importing it creates works, editions, copies and locations.
  *
  * Import always runs in two steps: a dry run that returns the report, then the real import of the same
  * file. Both apply the same rules in one transaction (the dry run rolls back), so the report is exact.
@@ -18,12 +21,14 @@ import {
   EditionFields,
   Id,
   LocationKind,
+  patchOf,
   QuoteFields,
   ReadingFields,
   RetireReason,
   WishFields,
   WorkFields,
 } from './catalog.js';
+import { EbookFields, EbookMarks } from './ebooks.js';
 import { DRIVE_BACKUP_INTERVALS, IMPORT_ENTITIES, type DriveBackupInterval } from './constants.js';
 
 export const EXPORT_FORMAT = 'openlibrary';
@@ -53,6 +58,43 @@ export const ExportLocation = z.object({
 export const ExportReading = ReadingFields.extend({ ...meta, copyId: Id });
 export const ExportQuote = QuoteFields.extend({ ...meta, workId: Id });
 export const ExportWish = WishFields.extend(meta);
+/** A file of the Drive folder. Its format is the one of its name. */
+export const ExportEbookFile = z.object({
+  id: z.string().min(1).max(200),
+  folderId: z.string().max(200),
+  folderPath: z.string().max(2000),
+  name: z.string().min(1).max(1000),
+  size: z.number().int().min(0),
+  md5: z.string().max(100).nullable().default(null),
+  link: z.string().max(2000).startsWith('https://').nullable().default(null),
+  createdTime: Timestamp,
+  modifiedTime: Timestamp,
+  readState: z.enum(['pending', 'done', 'failed']).default('pending'),
+  /** What the file says about itself. */
+  data: z
+    .object({
+      title: z.string().nullable(),
+      subtitle: z.string().nullable(),
+      authors: z.array(z.string()),
+      series: z.string().nullable(),
+      seriesIndex: z.number().nullable(),
+      language: z.string().nullable(),
+      publisher: z.string().nullable(),
+      publishedYear: z.number().int().nullable(),
+      isbn13: z.string().nullable(),
+    })
+    .nullable()
+    .default(null),
+  coverAssetId: AssetId.nullable().default(null),
+});
+/** The rest of an ebook's data comes from its files; the export has it too, for whoever reads it. */
+export const ExportEbook = EbookMarks.extend({
+  ...meta,
+  addedAt: Timestamp,
+  /** Only the fields the owner corrected. */
+  corrections: patchOf(EbookFields).shape.fields.default({}),
+  files: z.array(ExportEbookFile).min(1),
+});
 export const ExportAsset = z.object({
   id: AssetId,
   mime: z.string(),
@@ -74,6 +116,7 @@ export const ExportFile = z.object({
   reading_sessions: z.array(z.unknown()).default([]),
   quotes: z.array(z.unknown()).default([]),
   wishlist: z.array(z.unknown()).default([]),
+  ebooks: z.array(z.unknown()).default([]),
   assets: z.array(z.unknown()).default([]),
 });
 
@@ -89,6 +132,7 @@ export type LibraryExport = {
   reading_sessions: z.output<typeof ExportReading>[];
   quotes: z.output<typeof ExportQuote>[];
   wishlist: z.output<typeof ExportWish>[];
+  ebooks: (z.output<typeof ExportEbook> & EbookFields)[];
   assets: z.output<typeof ExportAsset>[];
 };
 
@@ -129,7 +173,13 @@ export const CSV_PATH_SEPARATOR = ' / ';
 // ---------- Import report ----------
 export type ImportEntity = (typeof IMPORT_ENTITIES)[number];
 
-export type ImportCounts = { created: number; duplicates: number; invalid: number };
+export type ImportCounts = {
+  created: number;
+  /** Already there, but got something from the file: only ebooks, their corrections and marks. */
+  updated?: number;
+  duplicates: number;
+  invalid: number;
+};
 
 export type ImportIssue = {
   /** `duplicate`: already in the library, skipped. `invalid`: cannot be imported. `warning`: imported with a change. */

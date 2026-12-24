@@ -82,5 +82,23 @@
       "count": 1
     }
   ],
-  "wishlistOpen": 1
+  "wishlistOpen": 1,
+  "digital": {
+    "books": 3,
+    "kinds": [
+      {
+        "kind": "ebook",
+        "count": 2
+      },
+      {
+        "kind": "pdf",
+        "count": 1
+      },
+      {
+        "kind": "audiobook",
+        "count": 1
+      }
+    ],
+    "alsoPaper": 1
+  }
 }

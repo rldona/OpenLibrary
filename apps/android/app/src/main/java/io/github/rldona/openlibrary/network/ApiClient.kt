@@ -1,5 +1,6 @@
 package io.github.rldona.openlibrary.network
 
+import io.github.rldona.openlibrary.core.CoverSearchQuery
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -68,6 +69,13 @@ class ApiClient(
         get("lookup/search") {
             if (title != null) addQueryParameter("title", title)
             if (author != null) addQueryParameter("author", author)
+        }
+
+    /** Covers found on the Internet for a book, or for what the user typed. */
+    suspend fun covers(query: CoverSearchQuery): CoverSearchResult =
+        get("lookup/covers") {
+            with(query) { listOf("q" to q, "title" to title, "author" to author, "isbn" to isbn, "language" to language) }
+                .forEach { (name, value) -> if (value != null) addQueryParameter(name, value) }
         }
 
     /** Uploads a cover photo; the returned id is the SHA-256 of [bytes]. */

@@ -17,11 +17,13 @@ import io.github.rldona.openlibrary.network.FieldConflict
 import io.github.rldona.openlibrary.network.OpJson
 import kotlinx.serialization.builtins.ListSerializer
 import io.github.rldona.openlibrary.network.SyncCopy
+import io.github.rldona.openlibrary.network.SyncEbook
 import io.github.rldona.openlibrary.network.SyncEdition
 import io.github.rldona.openlibrary.network.SyncLocation
 import io.github.rldona.openlibrary.network.SyncReading
 import io.github.rldona.openlibrary.network.SyncWish
 import io.github.rldona.openlibrary.network.SyncQuote
+import io.github.rldona.openlibrary.data.EbookEntity
 import io.github.rldona.openlibrary.data.QuoteEntity
 import io.github.rldona.openlibrary.data.WishEntity
 import io.github.rldona.openlibrary.data.ReadingEntity
@@ -109,6 +111,7 @@ class SyncRepository(
             dao.clearReadings()
             dao.clearWishes()
             dao.clearQuotes()
+            db.ebooks().clear()
             dao.upsertWorks(s.works.map { it.toEntity() })
             dao.upsertEditions(s.editions.map { it.toEntity() })
             dao.upsertCopies(s.copies.map { it.toEntity() })
@@ -116,6 +119,7 @@ class SyncRepository(
             dao.upsertReadings(s.readings.map { it.toEntity() })
             dao.upsertWishes(s.wishes.map { it.toEntity() })
             dao.upsertQuotes(s.quotes.map { it.toEntity() })
+            db.ebooks().upsert(s.ebooks.map { it.toEntity() })
             dao.setState(SyncStateEntity(epoch = s.epoch, cursor = s.cursor, lastSyncAt = dao.state()?.lastSyncAt, format = SYNC_FORMAT))
             reapplyPending()
             rebuildSearchIndex()
@@ -193,6 +197,7 @@ class SyncRepository(
                 dao.upsertReadings(page.readings.map { it.toEntity() })
                 dao.upsertWishes(page.wishes.map { it.toEntity() })
                 dao.upsertQuotes(page.quotes.map { it.toEntity() })
+                db.ebooks().upsert(page.ebooks.map { it.toEntity() })
                 val gone = page.deleted.groupBy({ it.entity }, { it.id })
                 gone["work"]?.let { dao.deleteWorks(it) }
                 gone["edition"]?.let { dao.deleteEditions(it) }
@@ -201,8 +206,9 @@ class SyncRepository(
                 gone["reading"]?.let { dao.deleteReadings(it) }
                 gone["wish"]?.let { dao.deleteWishes(it) }
                 gone["quote"]?.let { dao.deleteQuotes(it) }
+                gone["ebook"]?.let { db.ebooks().delete(it) }
                 dao.setState(start.copy(cursor = page.cursor))
-                val changed = page.works.size + page.editions.size + page.copies.size + page.locations.size + page.readings.size + page.wishes.size + page.quotes.size
+                val changed = page.works.size + page.editions.size + page.copies.size + page.locations.size + page.readings.size + page.wishes.size + page.quotes.size + page.ebooks.size
                 if (changed + page.deleted.size > 0) {
                     reapplyPending()
                     rebuildSearchIndex()
@@ -240,6 +246,7 @@ class SyncRepository(
                 dao.clearReadings()
                 dao.clearWishes()
                 dao.clearQuotes()
+                db.ebooks().clear()
                 dao.clearFts()
                 dao.clearState()
                 db.outbox().clear()
@@ -322,6 +329,12 @@ private fun SyncWish.toEntity() =
     WishEntity(id, version, title, authors, isbn13, workId, priority, notes, status, acquiredCopyId, createdAt, updatedAt, coverAssetId)
 
 private fun SyncQuote.toEntity() = QuoteEntity(id, version, workId, copyId, text, page, note, createdAt, updatedAt)
+
+private fun SyncEbook.toEntity() =
+    EbookEntity(
+        id, version, title, subtitle, authors, series, seriesIndex, publisher, publishedYear, language, isbn13,
+        coverAssetId, ownerFields, formats, folderPath, addedAt, createdAt, updatedAt, favorite, hidden, notes,
+    )
 
 private fun SyncLocation.toEntity() =
     LocationEntity(id, version, parentId, name, kind, sortOrder, createdAt, updatedAt)

@@ -18,6 +18,10 @@ val OpJson = Json { explicitNulls = false; encodeDefaults = true; ignoreUnknownK
 @Serializable
 data class Patch(val baseVersion: Int, val fields: JsonObject)
 
+/** [useFile]: corrected fields that go back to what the book's files say; left out when none. */
+@Serializable
+data class EbookPatch(val baseVersion: Int, val fields: JsonObject, val useFile: List<String>? = null)
+
 @Serializable
 data class NewWork(
     val id: String,
@@ -163,6 +167,11 @@ sealed interface Op {
 
     @Serializable @SerialName("quote.update")
     data class QuoteUpdate(override val opId: String, override val id: String, override val patch: Patch) : Update
+
+    @Serializable @SerialName("ebook.update")
+    data class EbookUpdate(override val opId: String, override val id: String, @SerialName("patch") val ebookPatch: EbookPatch) : Update {
+        override val patch get() = Patch(ebookPatch.baseVersion, ebookPatch.fields)
+    }
 }
 
 /** Same op, new id and base version: how "keep mine" resolves a conflict. */
@@ -175,4 +184,5 @@ fun Op.Update.rebased(opId: String, baseVersion: Int, fields: JsonObject): Op.Up
         is Op.ReadingUpdate -> copy(opId = opId, patch = Patch(baseVersion, fields))
         is Op.WishUpdate -> copy(opId = opId, patch = Patch(baseVersion, fields))
         is Op.QuoteUpdate -> copy(opId = opId, patch = Patch(baseVersion, fields))
+        is Op.EbookUpdate -> copy(opId = opId, ebookPatch = ebookPatch.copy(baseVersion = baseVersion, fields = fields))
     }

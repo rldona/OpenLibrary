@@ -106,6 +106,20 @@ railway variable set GOOGLE_OAUTH_CLIENT_SECRET --stdin --service app   # paste 
 
 Setting a variable redeploys the service. Then, in the web: **Import and export → Backups to Google Drive → Connect Google Drive**, accept, press **Back up now** and pick the frequency. The authorisation lives in `/data/google-drive.json` (mode 600), outside the database, so it never travels inside a backup. **Disconnect** revokes it; the copies already in Drive are kept.
 
+### 6.2 Ebooks from a Google Drive folder (optional)
+
+The **Ebooks** section lists the books of one folder of your Drive ([design](02-ebooks-design.md)). The server reads it with a Google *service account*, which only sees what you share with it. It is free; keep the project in the default Drive API tier, never in the paid *Scaled Tier*.
+
+1. In https://console.cloud.google.com, in a project with the **Google Drive API** enabled: **IAM & Admin → Service accounts → Create**. It needs no role.
+2. In that account, **Keys → Add key → JSON**. Keep the file out of the repository.
+3. Store it as a service variable. This redeploys the service:
+   ```bash
+   railway variable set GOOGLE_SERVICE_ACCOUNT_KEY --stdin --service app < key.json
+   ```
+4. In the web, **Ebooks** shows the account's address: share your folder with it as **Viewer** and choose the folder. Self-hosters can set the variable to the path of the file instead.
+
+The key is never written to the database, the backups or the log. To cut the access, stop sharing the folder or delete the key in Google Cloud.
+
 ## 7. Restore
 
 Every restore ends with `after-restore`: it checks integrity, rebuilds the search index and **bumps the data epoch**, so phones perform a full resync (pending changes are resent; clashes show up as conflicts, never lost). Do it at a quiet moment: changes made between the swap and the restart are discarded.

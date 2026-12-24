@@ -25,6 +25,7 @@ export function SearchBox({
   value,
   onSearch,
   live,
+  scope = 'library',
 }: {
   /** The search applied to the library (the URL's `q`). */
   value: string;
@@ -32,6 +33,8 @@ export function SearchBox({
   onSearch: (q: string) => void;
   /** The library is on screen: typing filters it as you go, besides suggesting books. */
   live: boolean;
+  /** Among the ebooks the box only filters what is on screen: no suggestions, no recent searches. */
+  scope?: 'library' | 'ebooks';
 }) {
   const { t } = useI18n();
   const [text, setText] = useState(value);
@@ -82,7 +85,7 @@ export function SearchBox({
   const results = useQuery({
     queryKey: [...keys.library, 'search', debounced],
     queryFn: () => api.library({ q: debounced, limit: SEARCH_RESULTS }),
-    enabled: debounced !== '',
+    enabled: scope === 'library' && debounced !== '',
     placeholderData: keepPreviousData,
   });
   const books = typed && results.data ? results.data.items : [];
@@ -91,7 +94,7 @@ export function SearchBox({
     : recents.map((q) => ({ kind: 'recent', q }));
   const settled = !!typed && results.isSuccess && !results.isPlaceholderData && debounced === typed;
   const noResults = settled && !books.length;
-  const expanded = open && (options.length > 0 || noResults);
+  const expanded = scope === 'library' && open && (options.length > 0 || noResults);
   const current = expanded && active >= 0 && active < options.length ? active : -1;
 
   function schedule(q: string) {
@@ -115,7 +118,7 @@ export function SearchBox({
     const s = q.trim();
     setText(s);
     setDebounced(s);
-    if (s) addRecentSearch(s);
+    if (s && scope === 'library') addRecentSearch(s);
     onSearch(s);
     setOpen(false);
   }
@@ -196,7 +199,7 @@ export function SearchBox({
         ref={input}
         type="search"
         role="combobox"
-        aria-label={t('search.label')}
+        aria-label={t(scope === 'ebooks' ? 'search.ebooks' : 'search.label')}
         aria-autocomplete="list"
         aria-expanded={expanded}
         aria-controls={listId}
@@ -204,7 +207,7 @@ export function SearchBox({
         autoComplete="off"
         enterKeyHint="search"
         value={text}
-        placeholder={t('search.placeholder')}
+        placeholder={t(scope === 'ebooks' ? 'search.ebooks' : 'search.placeholder')}
         onChange={(e) => {
           setQuery(e.target.value);
           setOpen(true);

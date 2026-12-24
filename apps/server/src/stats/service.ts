@@ -6,6 +6,8 @@
 import { isNull } from 'drizzle-orm';
 import { STATS_TOP, workReadingStatus, type CountBy, type StatsDTO } from '@openlibrary/contracts';
 import type { Db } from '../db/client.js';
+import { paperBooks, paperIndex } from '../ebooks/paper.js';
+import { countKinds, visibleEbooks } from '../ebooks/service.js';
 import { copies, editions, locations, readingSessions, wishlistItems, works } from '../db/schema.js';
 
 /** Plain code-point order (not locale aware), like SQLite's default collation and Kotlin's String order. */
@@ -95,6 +97,9 @@ export class StatsService {
     const languages = new Map<string, number>();
     for (const id of edsIn) bump(languages, eds.get(id)!.language ?? '');
 
+    const digital = visibleEbooks(db).filter((b) => !b.hidden);
+    const paper = paperIndex(paperBooks(db));
+
     return {
       collection: {
         works: worksIn.size,
@@ -129,6 +134,11 @@ export class StatsService {
         .where(isNull(wishlistItems.deletedAt))
         .all()
         .filter((w) => w.status === 'open').length,
+      digital: {
+        books: digital.length,
+        kinds: countKinds(digital),
+        alsoPaper: digital.filter((b) => paper(b).length).length,
+      },
     };
   }
 }

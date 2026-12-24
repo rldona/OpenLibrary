@@ -35,6 +35,7 @@ app.log.info(
 );
 
 app.drive.startScheduler();
+app.ebooks.startScheduler();
 
 if (config.backupSchedule !== 'off') {
   backups = new BackupScheduler({
