@@ -23,6 +23,7 @@ const ALLOWED_HOSTS = [
   /^books\.google\.com$/,
   /(^|\.)googleusercontent\.com$/,
   /^books\.googleapis\.com$/,
+  /^is\d+-ssl\.mzstatic\.com$/, // Apple Books
 ];
 const hostAllowed = (u: URL) => u.protocol === 'https:' && ALLOWED_HOSTS.some((re) => re.test(u.hostname));
 
@@ -139,8 +140,23 @@ export class AssetService {
     };
   }
 
-  /** Downloads a cover proposed by a provider (following redirects only to allowed hosts). */
+  /** Copies a cover proposed by a provider, in the largest size there is of that same picture. */
   async fetchFromProvider(rawUrl: string): Promise<AssetDTO> {
+    const buf = await this.download(rawUrl);
+    const larger = largerGoogleCover(rawUrl);
+    if (larger) {
+      try {
+        const big = await this.download(larger);
+        if (await samePicture(buf, big)) return await this.store(big, 'provider');
+      } catch {
+        // The one that was asked for is still good.
+      }
+    }
+    return this.store(buf, 'provider');
+  }
+
+  /** Downloads an image following redirects only to allowed hosts. */
+  private async download(rawUrl: string): Promise<Buffer> {
     let url = new URL(rawUrl);
     for (let hop = 0; hop < 4; hop++) {
       if (!hostAllowed(url)) throw badRequest('errors.hostNotAllowed', { host: url.hostname });
@@ -155,10 +171,39 @@ export class AssetService {
       if (len > MAX_UPLOAD_BYTES) throw badRequest('errors.imageTooLarge');
       const buf = Buffer.from(await res.arrayBuffer());
       if (buf.length > MAX_UPLOAD_BYTES) throw badRequest('errors.imageTooLarge');
-      return this.store(buf, 'provider');
+      return buf;
     }
     throw new HttpError(502, 'provider-error', 'errors.tooManyRedirects');
   }
+}
+
+/**
+ * Google Books proposes a 128 px thumbnail (`zoom=1`); the same address with `fife` gives up to that size.
+ * Null when it is not one of those thumbnails or a size was already asked for.
+ */
+function largerGoogleCover(rawUrl: string): string | null {
+  const url = new URL(rawUrl);
+  if (url.hostname !== 'books.google.com' || !url.pathname.endsWith('/content')) return null;
+  if (url.searchParams.get('zoom') !== '1' || url.searchParams.has('fife')) return null;
+  url.searchParams.set('fife', 'w800-h1200');
+  return url.toString();
+}
+
+/** Mean difference per channel (0–255) up to which two sizes of a cover are taken as the same picture. */
+const SAME_PICTURE = 16;
+
+/**
+ * Whether two images show the same thing at different sizes. The large version Google has is sometimes
+ * another picture (a scan of the title page, or a placeholder), and the user accepted the small one.
+ */
+async function samePicture(a: Buffer, b: Buffer): Promise<boolean> {
+  const tiny = (buf: Buffer) =>
+    sharp(buf).flatten().toColourspace('srgb').removeAlpha().resize(16, 24, { fit: 'fill' }).raw().toBuffer();
+  const [x, y] = await Promise.all([tiny(a), tiny(b)]);
+  if (x.length !== y.length) return false;
+  let sum = 0;
+  for (let i = 0; i < x.length; i++) sum += Math.abs(x[i]! - y[i]!);
+  return sum / x.length <= SAME_PICTURE;
 }
 
 const toDto = (r: typeof assets.$inferSelect | AssetDTO): AssetDTO => ({

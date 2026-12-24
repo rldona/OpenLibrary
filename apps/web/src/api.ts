@@ -14,6 +14,8 @@ import type {
   ChangePasswordRequest,
   CopyCreate,
   CopyPatch,
+  CoverSearchParams,
+  CoverSearchResult,
   DeviceList,
   EditionPatch,
   HealthResponse,
@@ -153,6 +155,7 @@ export const api = {
 
   // metadata and covers
   lookup: (isbn: string) => request<LookupResult>('GET', `/lookup/isbn/${encodeURIComponent(isbn)}`),
+  covers: (p: CoverSearchParams) => request<CoverSearchResult>('GET', `/lookup/covers?${qs(p)}`),
   uploadCover: (file: Blob) => request<AssetDTO>('POST', '/assets', file, { contentType: file.type }),
   fetchCover: (url: string) => request<AssetDTO>('POST', '/assets/fetch', { url }),
 

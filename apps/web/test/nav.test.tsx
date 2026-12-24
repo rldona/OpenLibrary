@@ -42,7 +42,16 @@ describe('adaptive navigation', () => {
     setWidth(800);
     const { container } = renderUi(<Nav />);
     expect(container.querySelector('.side.rail')).toBeTruthy();
-    expectLinks(['Library', 'Favorites', 'Locations 15', 'Wishlist 2', 'Statistics', 'Data', 'Settings']);
+    expectLinks([
+      'Library',
+      'Favorites',
+      'Locations 15',
+      'Wishlist 2',
+      'Statistics',
+      'Covers',
+      'Data',
+      'Settings',
+    ]);
     expect(container.querySelector('.badge-n')!.textContent).toBe('15');
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
   });
@@ -58,6 +67,7 @@ describe('adaptive navigation', () => {
       'Locations 15',
       'Wish list 2',
       'Statistics',
+      'Covers',
       'Import and export',
       'Settings',
     ]);

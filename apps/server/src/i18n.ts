@@ -87,6 +87,7 @@ const SERVER: Record<Lang, Dict> = {
     'errors.providerError': 'The provider answered {status}.',
     'errors.tooManyRedirects': 'Too many redirects.',
     'errors.lookupQueryRequired': 'Type at least a title or an author.',
+    'errors.coverQueryRequired': 'Type a title, an author or an ISBN to look for covers.',
     'errors.lookupQueryTooLong': 'The title or author is too long (200 characters at most).',
     // import / export
     'errors.importEmpty': 'The file is empty.',
@@ -208,6 +209,7 @@ const SERVER: Record<Lang, Dict> = {
     'errors.providerError': 'El proveedor respondió {status}.',
     'errors.tooManyRedirects': 'Demasiadas redirecciones.',
     'errors.lookupQueryRequired': 'Escribe al menos un título o un autor.',
+    'errors.coverQueryRequired': 'Escribe un título, un autor o un ISBN para buscar portadas.',
     'errors.lookupQueryTooLong': 'El título o el autor son demasiado largos (200 caracteres como máximo).',
     // importar / exportar
     'errors.importEmpty': 'El archivo está vacío.',

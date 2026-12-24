@@ -168,6 +168,7 @@ export async function buildApp(deps: {
           'https://*.archive.org',
           'https://books.google.com',
           'https://*.googleusercontent.com',
+          'https://*.mzstatic.com', // Apple Books
         ],
         styleSrc: ["'self'", "'unsafe-inline'"],
         fontSrc: ["'self'"],

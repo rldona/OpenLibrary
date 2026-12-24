@@ -271,7 +271,7 @@ Base: `https://openlibrary.<tailnet>.ts.net/api/v1` · JSON · errors as RFC 945
 | POST | `/auth/devices` | registers a device → `{deviceId, token}` (Android) | F0 ✔ |
 | GET / DELETE | `/auth/devices[/{id}]` | list / revoke sessions and devices | F0 ✔ |
 | POST | `/auth/password` | change password (revokes other sessions) | F0 ✔ |
-| GET | `/library?q=&location=&subject=&language=&favorite=&sort=&limit=&offset=` · `/library/facets` | paginated listing with FTS search; facets; each item carries `favorite` and the latest rating | F1 ✔ |
+| GET | `/library?q=&location=&subject=&language=&favorite=&cover=none\|small&sort=&limit=&offset=` · `/library/facets` | paginated listing with FTS search; facets; each item carries `favorite` and the latest rating | F1 ✔ |
 | POST | `/books` | work (new or existing) + edition + first copy, atomically; 409 `duplicate-isbn` | F1 ✔ |
 | GET / PATCH | `/works/{id}` | work + editions + copies; PATCH with `baseVersion` and field merge | F1 ✔ |
 | POST / DELETE | `/works/{id}/favorite` | favorite mark (a synced work field; web and Android) | Web ✔ · Android ✔ |
@@ -280,6 +280,7 @@ Base: `https://openlibrary.<tailnet>.ts.net/api/v1` · JSON · errors as RFC 945
 | GET / POST / PATCH / DELETE | `/locations[/{id}]` | tree with cumulative counts | F1 ✔ |
 | GET | `/lookup/isbn/{isbn}` | normalised metadata proposal (provider proxy, 30-day cache) + existing edition | F1 ✔ |
 | GET | `/lookup/search?title=&author=` | up to 8 candidates from text read on a cover (Open Library + Google Books; partial results if a provider fails; `owned` for candidates with an ISBN already in the catalog) | F6 ✔ |
+| GET | `/lookup/covers?q=&title=&author=&isbn=&language=` | up to 40 covers for a book (its own data) or for what is typed in `q` (words or an ISBN): Open Library, Google Books and Apple Books (ebooks); same ISBN first, then the same title in the book's language; partial results if a provider fails; complete answers are kept 15 min in memory | Web ✔ |
 | POST / GET | `/assets` · `/assets/fetch` · `/assets/{sha256}?size=thumb\|full` | upload / fetch provider cover / download | F1 ✔ |
 | GET | `/sync/snapshot` · `/sync/pull?since=&epoch=&limit=` | full snapshot; state-based incremental pull (§6) | F2 ✔ |
 | POST | `/sync/push` | batch of offline ops, idempotent by `opId` (§6) | F3 ✔ |

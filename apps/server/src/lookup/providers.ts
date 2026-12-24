@@ -25,14 +25,18 @@ export const LANG3: Record<string, string> = {
   cat: 'ca',
 };
 
-export async function getJson(fetchImpl: Fetch, url: string): Promise<unknown> {
+async function get(fetchImpl: Fetch, url: string, accept: string): Promise<Response> {
   const res = await fetchImpl(url, {
-    headers: { 'user-agent': UA, accept: 'application/json' },
+    headers: { 'user-agent': UA, accept },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return res;
 }
+export const getJson = async (fetchImpl: Fetch, url: string): Promise<unknown> =>
+  (await get(fetchImpl, url, 'application/json')).json();
+export const getText = async (fetchImpl: Fetch, url: string): Promise<string> =>
+  (await get(fetchImpl, url, '*/*')).text();
 
 /**
  * Adds the Google Books API key to Google Books requests, so they use the owner's own quota.

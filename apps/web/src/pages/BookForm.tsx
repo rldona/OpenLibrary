@@ -12,11 +12,12 @@ import {
   type LookupResult,
   type WorkDTO,
 } from '@openlibrary/contracts/client';
-import { api, ApiError, errorText } from '../api';
+import { api, ApiError, coverUrl, errorText } from '../api';
 import { Banner, Cover, Icon } from '../components/ui';
 import { DialogCancel, Modal } from '../components/dialog';
 import { BusyLabel } from '../components/states';
 import { CoverEditor } from '../components/coverEditor';
+import { CoverSearch } from '../components/coverSearch';
 import { SubjectsInput } from '../components/subjects';
 import { useToast } from '../components/snackbar';
 import {
@@ -58,7 +59,8 @@ type Draft = {
 type CoverChoice =
   | { kind: 'none' }
   | { kind: 'asset'; id: string }
-  | { kind: 'url'; url: string }
+  /** From a provider; `chosen` when the user picked it, not just the ISBN lookup's proposal. */
+  | { kind: 'url'; url: string; chosen?: boolean }
   | { kind: 'file'; file: File; preview: string };
 
 const fromModel = (w?: WorkDTO, e?: EditionDTO, defaultLang = ''): Draft => ({
@@ -139,6 +141,7 @@ export function BookForm({
   );
   const [cover, setCover] = useState<CoverChoice>(initialCover);
   const [cropping, setCropping] = useState<File | null>(null);
+  const [findingCover, setFindingCover] = useState(false);
   // The preview of a chosen image is freed when another cover replaces it and when the form closes.
   useEffect(() => {
     if (cover.kind !== 'file') return;
@@ -217,9 +220,12 @@ export function BookForm({
         language: p.language ?? (mode.kind !== 'edit' && x.language === initial.language ? '' : x.language),
         pages: p.pages ? String(p.pages) : x.pages,
       }));
-      // The provider's cover only fills an empty slot: a photo, the current cover or the wish's stay.
+      // The provider's cover only fills an empty slot: a photo, the current cover, the wish's or one that
+      // was picked stay.
       if (p.coverUrl)
-        setCover((c) => (c.kind === 'none' || c.kind === 'url' ? { kind: 'url', url: p.coverUrl! } : c));
+        setCover((c) =>
+          c.kind === 'none' || (c.kind === 'url' && !c.chosen) ? { kind: 'url', url: p.coverUrl! } : c,
+        );
       setSource(r.sources.join(' + '));
     } catch (e) {
       setLookup({ state: 'error', msg: errorText(e, t) });
@@ -233,7 +239,10 @@ export function BookForm({
       try {
         return (await api.fetchCover(cover.url)).id;
       } catch {
-        toast(t('form.coverDownloadFailed'));
+        // The book keeps the cover it had, if any.
+        const kept = initialCover.kind === 'asset' ? initialCover.id : null;
+        toast(t(kept ? 'form.coverKept' : 'form.coverDownloadFailed'));
+        return kept;
       }
     }
     return null;
@@ -297,6 +306,7 @@ export function BookForm({
   }
 
   const coverSrc = cover.kind === 'file' ? cover.preview : cover.kind === 'url' ? cover.url : null;
+  const typedIsbn = normalizeIsbn(d.isbn);
   const r = lookup.state === 'done' ? lookup.r : null;
   const title =
     mode.kind === 'edit'
@@ -427,6 +437,14 @@ export function BookForm({
                   }}
                 />
               </label>
+              <button
+                type="button"
+                className="btn sm"
+                disabled={!d.title.trim() && !typedIsbn.ok}
+                onClick={() => setFindingCover(true)}
+              >
+                <Icon name="search" size={15} /> {t('form.findCover')}
+              </button>
               {cover.kind !== 'none' && (
                 <button type="button" className="btn sm ghost" onClick={() => setCover({ kind: 'none' })}>
                   {t('common.remove')}
@@ -526,6 +544,22 @@ export function BookForm({
             setCropping(null);
             setCover({ kind: 'file', file: f, preview: URL.createObjectURL(f) });
           }}
+        />
+      )}
+      {findingCover && (
+        <CoverSearch
+          book={{
+            title: d.title.trim(),
+            authors: splitList(d.authors),
+            isbn13: typedIsbn.ok ? typedIsbn.isbn13 : null,
+            language: d.language || null,
+          }}
+          current={cover.kind === 'asset' ? coverUrl(cover.id, 'full') : coverSrc}
+          onUse={(c) => {
+            setCover({ kind: 'url', url: c.url, chosen: true });
+            setFindingCover(false);
+          }}
+          onClose={() => setFindingCover(false)}
         />
       )}
     </Modal>

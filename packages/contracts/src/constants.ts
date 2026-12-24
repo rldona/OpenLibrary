@@ -30,6 +30,11 @@ export function workReadingStatus(
 
 // ---------- Library listing ----------
 export const LIBRARY_SORTS = ['title', 'author', 'acquired', 'location', 'added'] as const;
+/** Books whose cover needs attention: without one, or with one too small to look sharp. */
+export const COVER_FILTERS = ['none', 'small'] as const;
+export type CoverFilter = (typeof COVER_FILTERS)[number];
+/** A cover narrower than this is "small": Google Books thumbnails are 128 px wide. */
+export const SMALL_COVER_WIDTH = 250;
 
 // ---------- Portability and backups ----------
 /** Uploads to /import (a zip with covers can be large). */

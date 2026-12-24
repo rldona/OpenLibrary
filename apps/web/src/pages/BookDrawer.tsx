@@ -1,6 +1,7 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { formatIsbn, type EditionDTO, type WorkDTO, type CopyDTO } from '@openlibrary/contracts/client';
 import { api, coverUrl, errorText } from '../api';
+import { ChangeCoverDialog } from '../components/coverSearch';
 import { CoverButton } from '../components/coverViewer';
 import { Banner, Cover, Icon } from '../components/ui';
 import { ConfirmDialog, SidePanel } from '../components/dialog';
@@ -32,6 +33,9 @@ export function BookDrawer(actions: DrawerActions) {
   const invalidate = useInvalidate();
   const titleId = useId();
   const [deleting, setDeleting] = useState<EditionDTO | null>(null);
+  const [changingCover, setChangingCover] = useState(false);
+  // Going back with the dialog open closes the book too: it must not reopen with the next one.
+  useEffect(() => setChangingCover(false), [workId]);
 
   const open = !!workId;
   const data = work.data;
@@ -146,6 +150,9 @@ export function BookDrawer(actions: DrawerActions) {
                 </button>
                 <button className="btn sm" onClick={() => actions.editBook(data.work, ed)}>
                   {t('drawer.editBook')}
+                </button>
+                <button className="btn sm" onClick={() => setChangingCover(true)}>
+                  {t('covers.change')}
                 </button>
                 <button className="btn sm" onClick={() => actions.addCopy(ed.id, data.work.title)}>
                   {t('drawer.addCopy')}
@@ -290,6 +297,20 @@ export function BookDrawer(actions: DrawerActions) {
             </button>
           </section>
         </>
+      )}
+      {changingCover && data && ed && (
+        <ChangeCoverDialog
+          book={{
+            workId: data.work.id,
+            editionId: ed.id,
+            title: data.work.title,
+            authors: data.work.authors,
+            isbn13: ed.isbn13,
+            language: ed.language,
+            coverAssetId: ed.coverAssetId,
+          }}
+          onClose={() => setChangingCover(false)}
+        />
       )}
       {deleting && (
         <ConfirmDialog

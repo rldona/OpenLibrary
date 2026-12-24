@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { normalizeIsbn } from './isbn.js';
 import {
   CONDITIONS,
+  COVER_FILTERS,
   LIBRARY_SORTS,
   LOCATION_KINDS,
   READING_STATUSES,
@@ -312,6 +313,8 @@ export const LibraryQuery = z.object({
   provisional: QueryFlag.optional(),
   /** Only favorite works (`true`) or only non-favorites (`false`); the favorites screen uses true. */
   favorite: QueryFlag.optional(),
+  /** Only editions without a cover (`none`) or with a small one (`small`, see SMALL_COVER_WIDTH). */
+  cover: z.enum(COVER_FILTERS).optional(),
   sort: z.enum(LIBRARY_SORTS).default('title'),
   limit: z.coerce.number().int().min(1).max(500).default(100),
   offset: z.coerce.number().int().min(0).default(0),
@@ -397,6 +400,39 @@ export const MetadataSearchParams = z.object({
   title: z.string().max(200, { message: 'errors.lookupQueryTooLong' }).optional(),
   author: z.string().max(200, { message: 'errors.lookupQueryTooLong' }).optional(),
 });
+
+/** One cover found on the Internet for a book. */
+export type CoverCandidate = {
+  /** The large image: what `POST /assets/fetch` stores. */
+  url: string;
+  /** The same picture, small, for lists. */
+  previewUrl: string;
+  source: string;
+  title: string;
+  publisher: string | null;
+  publishedYear: number | null;
+  language: string | null;
+  isbn13: string | null;
+  /** The cover of an ebook, which may not be the printed one. */
+  ebook: boolean;
+};
+export type CoverSearchResult = {
+  /** Best match first. */
+  candidates: CoverCandidate[];
+  /** Providers that answered. */
+  sources: string[];
+  /** Providers that failed, as in LookupResult. */
+  errors: string[];
+};
+/** What to look for: the book's own data, or `q` (free text or an ISBN), which wins. */
+export const CoverSearchParams = z.object({
+  q: z.string().max(200, { message: 'errors.lookupQueryTooLong' }).optional(),
+  title: z.string().max(200, { message: 'errors.lookupQueryTooLong' }).optional(),
+  author: z.string().max(200, { message: 'errors.lookupQueryTooLong' }).optional(),
+  isbn: z.string().max(20).optional(),
+  language: z.string().max(8).optional(),
+});
+export type CoverSearchParams = z.input<typeof CoverSearchParams>;
 
 export const FetchAssetRequest = z.object({ url: z.url() });
 export type AssetDTO = { id: string; mime: string; width: number; height: number; bytes: number };

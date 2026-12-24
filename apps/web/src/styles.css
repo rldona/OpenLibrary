@@ -674,6 +674,7 @@ main {
 }
 .btn.file {
   position: relative;
+  flex-direction: row;
   overflow: hidden;
 }
 .btn.file input {
@@ -2766,4 +2767,123 @@ dialog.full[open] {
   margin: 0;
   list-style: none;
   font-size: 1.05rem;
+}
+
+/* ---------- Looking for another cover: the two compared on the left, the ones found on the right ---------- */
+.cover-search {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  gap: 1.714rem;
+  align-items: start;
+}
+.cover-compare {
+  position: sticky;
+  top: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+.cover-compare figure {
+  margin: 0;
+  min-width: 0;
+}
+.cover-compare figcaption {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-2);
+  font-weight: 600;
+}
+.cover-compare figcaption .small {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.cover-compare .cover img.under {
+  position: absolute;
+  inset: 0;
+}
+.cover-compare .cover img:not(.under) {
+  position: relative;
+}
+.cover-slot {
+  aspect-ratio: 2 / 3;
+  border: 1px dashed var(--outline);
+  border-radius: 2px 5px 5px 2px;
+}
+.cover-picked {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cover-query {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: 1.143rem;
+}
+.cover-query input {
+  flex: 1;
+  min-width: 0;
+}
+.cover-found h3 {
+  margin: 0 0 var(--space-3);
+}
+.cover-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.857rem, 1fr));
+  gap: 1.286rem 1rem;
+  margin: 0 0 1.571rem;
+  padding: 0;
+  list-style: none;
+}
+.cover-choice {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cover-choice .small {
+  display: block;
+  margin-top: var(--space-2);
+}
+.cover-choice[aria-pressed='true'] .cover {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.cover-choice[aria-pressed='true'] {
+  color: var(--on-surface);
+}
+.cover-choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 8px;
+  border-radius: 0.286rem;
+}
+/* The books of the Covers page are plain buttons. */
+button.card {
+  font: inherit;
+}
+button.card .a {
+  display: block;
+}
+@media (max-width: 899.98px) {
+  .cover-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The two covers stay in sight, small, while the list scrolls under them. */
+  .cover-compare {
+    top: -1.286rem;
+    z-index: 1;
+    grid-template-columns: 5rem 5rem minmax(0, 1fr);
+    margin: -1.286rem -1.571rem 0;
+    padding: 1.286rem 1.571rem var(--space-3);
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .cover-picked {
+    grid-column: auto;
+  }
 }

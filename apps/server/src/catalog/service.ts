@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import {
   isbn13to10,
   uuidv7,
+  SMALL_COVER_WIDTH,
   workReadingStatus,
   type ReadingDTO,
   type WishDTO,
@@ -324,6 +325,11 @@ export class CatalogService {
       params.push(q.reading);
     }
     if (q.provisional) where.push("e.metadata_status = 'provisional'");
+    if (q.cover === 'none') where.push('e.cover_asset_id IS NULL');
+    else if (q.cover === 'small') {
+      where.push('EXISTS (SELECT 1 FROM assets a WHERE a.id = e.cover_asset_id AND a.width < ?)');
+      params.push(SMALL_COVER_WIDTH);
+    }
     if (q.favorite === true) where.push('w.favorite = 1');
     else if (q.favorite === false) where.push('w.favorite = 0');
     const from = `FROM editions e JOIN works w ON w.id = e.work_id WHERE ${where.join(' AND ')}`;
