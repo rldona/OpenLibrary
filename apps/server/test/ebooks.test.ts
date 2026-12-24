@@ -13,8 +13,11 @@ import {
   type SyncPullPage,
   type SyncSnapshot,
 } from '@openlibrary/contracts';
+import { CatalogService } from '../src/catalog/service.js';
+
 import { loadConfig, parseServiceAccount } from '../src/config.js';
 import { assets, ebookFiles, ebooks } from '../src/db/schema.js';
+import { loadDemo } from '../src/demo.js';
 import { EbooksDrive } from '../src/ebooks/drive.js';
 import type { Fetch } from '../src/lookup/providers.js';
 import { makeApp, ORIGIN, PASSWORD, webClient } from './helpers.js';
@@ -975,5 +978,22 @@ describe('ebooks: export and import', () => {
     await target.web.put('/ebooks/source', { folder: ROOT });
     await target.app.ebooks.idle();
     expect((await target.list()).filter((b) => b.coverAssetId)).toHaveLength(1);
+  });
+});
+
+describe('ebooks: the sample data', () => {
+  it('goes away when a real folder is connected, once it is confirmed', async () => {
+    const made = await setup(undefined, false);
+    loadDemo(new CatalogService(made.db), made.app.ebooks, 'en');
+    made.drive.put('f1', 'Ana Gil - Uno.epub');
+    await made.web.put('/ebooks/source', { folder: `https://drive.google.com/drive/folders/${ROOT}` });
+    await made.app.ebooks.idle();
+    expect(titles(await made.list())).toContain('Uno');
+    let source = await made.scan(24 * 60);
+    for (let i = 0; i < 3 && !source.pendingRemoval; i++) source = await made.scan(24 * 60);
+    expect(source.pendingRemoval).toBe(12);
+    await made.web.post('/ebooks/source/confirm', { action: 'remove' });
+    await made.app.ebooks.idle();
+    expect(titles(await made.list())).toEqual(['Uno']);
   });
 });

@@ -294,7 +294,7 @@ Server: ebooks are in the change log, `/sync/snapshot`, `/sync/pull` and `openap
 - The form sends only the fields that changed, because each one sent becomes a correction. A cover can be a photo or come from the gallery; looking for one online stays on the web.
 - A cover that finishes downloading is drawn at once on every screen (`CoverStore.has`): before, it appeared only when the screen was opened again.
 
-Not there yet: "Also on paper" (§19), the digital line in the statistics (§20), the export (§21) and the demo data.
+Not there yet: "Also on paper" (§19), the digital line in the statistics (§20), the export (§21) and the demo data (§22).
 
 ## 18. Favorites, notes and hiding
 
@@ -346,3 +346,11 @@ It prefers missing a match to inventing one: "Los enemigos del comercio II" is n
 - Importing books that are not in the connected folder brings them in, and the next looks take them away as usual, asking first if they are many (§3).
 
 The covers of the wishes were missing from the zip; they are in it now.
+
+## 22. Demo data
+
+`demo-data en|es` also loads 12 ebooks (`src/demo.ts`), made to show what the section does: several formats of one book, the four kinds, a series, two favorites, notes, a file with a poor name corrected by hand, a hidden one, and two that are also on paper. They go in through `restore`, as if they came from an export.
+
+- Their files are not in any Drive, so they have no "Open in Drive" and no covers, and the section says that no folder is connected.
+- The command stops if there are ebooks already or a folder is connected, even with no books on paper: made-up ebooks never go into the owner's list. It loads everything or nothing.
+- Connecting a real folder afterwards takes them away like any other missing file; as they are more than ten, it asks first (§3).

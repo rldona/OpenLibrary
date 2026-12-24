@@ -304,6 +304,26 @@ data class MetadataSearchResult(
     val errors: List<String>,
 )
 
+/** One cover found on the Internet. */
+@Serializable
+data class CoverCandidate(
+    /** The large picture: what [ApiClient.fetchAsset] copies. */
+    val url: String,
+    /** The same picture, small, for lists. */
+    val previewUrl: String,
+    val source: String,
+    val title: String,
+    val publisher: String?,
+    val publishedYear: Int?,
+    val language: String?,
+    val isbn13: String?,
+    /** The cover of an ebook, which may not be the printed one. */
+    val ebook: Boolean,
+)
+
+@Serializable
+data class CoverSearchResult(val candidates: List<CoverCandidate>, val sources: List<String>, val errors: List<String>)
+
 @Serializable
 data class Asset(val id: String, val mime: String, val width: Int, val height: Int, val bytes: Long)
 
