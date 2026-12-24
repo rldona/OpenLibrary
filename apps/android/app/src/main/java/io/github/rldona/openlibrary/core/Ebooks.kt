@@ -11,7 +11,7 @@ val EBOOK_KINDS = listOf("ebook", "pdf", "audiobook", "comic")
 private val WORD = Regex("[\\p{L}\\p{N}]+")
 private val LEADING_MARKS = Regex("^[^\\p{L}\\p{N}]+")
 
-private fun words(s: String) = WORD.findAll(fold(s)).map { it.value }.toList()
+internal fun words(s: String) = WORD.findAll(fold(s)).map { it.value }.toList()
 
 /** Without the opening "¿" or "«", which would sort before the letters. */
 private fun titleKey(b: EbookEntity) = fold(b.title).let { t -> t.replace(LEADING_MARKS, "").ifEmpty { t } }

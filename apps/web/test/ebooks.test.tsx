@@ -36,6 +36,7 @@ const book = (id: string, title: string, format: string, kind: 'ebook' | 'audiob
   formats: [{ format, kind, size: 1_500_000, files: 1, link: `https://drive.google.com/file/d/${id}/view` }],
   folderPath: 'Novelas',
   addedAt: '2026-01-01T00:00:00.000Z',
+  paper: null,
 });
 const BOOKS = [book('1', '1984', 'epub', 'ebook'), book('2', 'Rebelión', 'm4b', 'audiobook')];
 
@@ -53,9 +54,12 @@ const FOUND: CoverCandidate = {
 };
 
 /** Fake server; `after` is the folder's status once something is asked to change. */
-function serve(source: Partial<EbookSource>, after: Partial<EbookSource> = {}) {
+function serve(
+  source: Partial<EbookSource>,
+  after: Partial<EbookSource> = {},
+  books = structuredClone(BOOKS),
+) {
   const calls: string[] = [];
-  const books = structuredClone(BOOKS);
   let now = { ...base, ...source };
   vi.stubGlobal(
     'fetch',
@@ -251,6 +255,20 @@ describe('Ebooks', () => {
     const panel = await screen.findByRole('dialog', { name: '1984' });
     fireEvent.click(within(panel).getByRole('button', { name: 'Remove from favorites' }));
     await waitFor(() => expect(calls).toContain('PATCH /ebooks/1 {"fields":{"favorite":false}}'));
+  });
+
+  it('says which books are also on paper and goes to them', async () => {
+    serve({}, {}, [{ ...BOOKS[0]!, paper: 'w1' }, BOOKS[1]!]);
+    renderPage();
+    const card = await screen.findByRole('button', { name: /1984/ });
+    expect(within(card).getByText('Paper')).toBeTruthy();
+    expect(within(screen.getByRole('button', { name: /Rebelión/ })).queryByText('Paper')).toBeNull();
+    fireEvent.click(card);
+    const panel = await screen.findByRole('dialog', { name: '1984' });
+    expect(within(panel).getByText('Also on paper')).toBeTruthy();
+    expect(await axeViolations(panel)).toEqual([]);
+    fireEvent.click(within(panel).getByRole('button', { name: 'See the book' }));
+    expect(location.pathname + location.search).toBe('/?book=w1');
   });
 
   it('keeps notes', async () => {

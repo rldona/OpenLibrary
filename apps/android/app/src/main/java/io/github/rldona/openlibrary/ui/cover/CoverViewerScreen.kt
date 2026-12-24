@@ -51,7 +51,6 @@ import io.github.rldona.openlibrary.R
 import io.github.rldona.openlibrary.core.str
 import java.io.File
 import kotlin.math.abs
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Shows the cover on the phone at once and lays the full-size one from the server over it when it arrives. */
@@ -61,12 +60,8 @@ class CoverViewModel(c: AppContainer, id: String) : ViewModel() {
         private set
 
     init {
-        if (full == null) viewModelScope.launch {
-            val s = c.sessions.session.first() ?: return@launch
-            // Offline or not uploaded yet: the copy on the phone is all there is.
-            runCatching { c.covers.putFull(id, c.api(s.serverUrl, s.token).asset(id, size = "full")) }
-                .onSuccess { full = c.covers.fullFile(id) }
-        }
+        // Offline or not uploaded yet: the copy on the phone is all there is.
+        if (full == null) viewModelScope.launch { full = c.coverChanges.full(id) }
     }
 }
 

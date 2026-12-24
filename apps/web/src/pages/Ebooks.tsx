@@ -19,7 +19,7 @@ import { Banner, Cover, Icon } from '../components/ui';
 import { fmtAgo, fmtBytes, fmtDate, langName } from '../lib/format';
 import { useListView } from '../lib/listView';
 import { useNavMode } from '../lib/media';
-import { keys } from '../lib/queries';
+import { invalidateEbooks, keys } from '../lib/queries';
 import { navigate, setParams, useLocation } from '../lib/router';
 import { useDocumentTitle } from '../lib/title';
 import { useI18n } from '../i18n';
@@ -101,8 +101,7 @@ export function Ebooks() {
   const version = s && `${s.lastScanAt} ${s.total} ${s.unread}`;
   const shown = useRef(version);
   useEffect(() => {
-    if (shown.current !== undefined && shown.current !== version)
-      void qc.invalidateQueries({ queryKey: keys.ebooks });
+    if (shown.current !== undefined && shown.current !== version) invalidateEbooks(qc);
     shown.current = version;
   }, [version, qc]);
 
@@ -456,6 +455,7 @@ function FavoriteButton({
 }
 
 function Formats({ book }: { book: EbookDTO }) {
+  const { t } = useI18n();
   return (
     <span className="formats">
       {book.formats.map((f) => (
@@ -463,6 +463,7 @@ function Formats({ book }: { book: EbookDTO }) {
           {f.format.toUpperCase()}
         </span>
       ))}
+      {book.paper && <span className="badge paper">{t('ebooks.paper')}</span>}
     </span>
   );
 }
@@ -597,6 +598,21 @@ function EbookPanel() {
                   )}
                 </li>
               ))}
+              {b.paper && (
+                <li>
+                  <span>
+                    <b>{t('ebooks.alsoPaper')}</b>{' '}
+                    <span className="muted small">{t('ebooks.inLibrary')}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => navigate(`/?book=${encodeURIComponent(b.paper!)}`)}
+                  >
+                    {t('ebooks.seePaper')}
+                  </button>
+                </li>
+              )}
             </ul>
           </section>
           <section className="sec">

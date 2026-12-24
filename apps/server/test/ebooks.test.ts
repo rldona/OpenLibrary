@@ -8,12 +8,16 @@ import {
   uuidv7,
   type EbookDTO,
   type EbookSource,
+  type ImportReport,
   type SyncOpResult,
   type SyncPullPage,
   type SyncSnapshot,
 } from '@openlibrary/contracts';
+import { CatalogService } from '../src/catalog/service.js';
+
 import { loadConfig, parseServiceAccount } from '../src/config.js';
 import { assets, ebookFiles, ebooks } from '../src/db/schema.js';
+import { loadDemo } from '../src/demo.js';
 import { EbooksDrive } from '../src/ebooks/drive.js';
 import type { Fetch } from '../src/lookup/providers.js';
 import { makeApp, ORIGIN, PASSWORD, webClient } from './helpers.js';
@@ -651,6 +655,47 @@ describe('ebooks: marks', () => {
   });
 });
 
+describe('ebooks: also on paper', () => {
+  it('follows the copies of the library, and answers from both sides', async () => {
+    const drive = fakeDrive();
+    drive.put('1', 'George Orwell - 1984.epub');
+    drive.put('2', 'George Orwell - 1984 (apuntes).pdf');
+    drive.put('3', 'Ana Gil - Uno.epub');
+    const { web, list } = await setup(drive);
+    expect((await list()).map((b) => b.paper)).toEqual([null, null, null]);
+
+    const made = await web.post('/books', {
+      work: { title: '1984', authors: ['George Orwell'] },
+      edition: {},
+      copy: {},
+    });
+    const work = made.body.work.id as string;
+    const byTitle = async () => Object.fromEntries((await list()).map((b) => [b.title, b]));
+    const book = (await byTitle())['1984']!;
+    expect(book.paper).toBe(work);
+    expect((await byTitle()).Uno!.paper).toBeNull();
+    expect((await web.get(`/ebooks/${book.id}`)).body.paper).toBe(work);
+    expect(titles(await list(`?work=${work}`))).toEqual(['1984']);
+    expect((await web.get('/ebooks?work=nope')).status).toBe(400);
+
+    // A hidden ebook is not offered from the book on paper.
+    const hide = (hidden: boolean) => web.patch(`/ebooks/${book.id}`, { fields: { hidden } });
+    expect((await hide(true)).body.paper).toBe(work);
+    expect(await list(`?work=${work}`)).toEqual([]);
+    await hide(false);
+
+    // A book given away is no longer on paper.
+    const copy = made.body.editions[0].copies[0];
+    const retired = await web.patch(`/copies/${copy.id}`, {
+      baseVersion: copy.version,
+      fields: { status: 'retired', retiredReason: 'gifted' },
+    });
+    expect(retired.status).toBe(200);
+    expect((await byTitle())['1984']!.paper).toBeNull();
+    expect(await list(`?work=${work}`)).toEqual([]);
+  });
+});
+
 describe('ebooks: sync', () => {
   /** A phone: its own session, with what the server sends since the last time it asked. */
   async function phone(app: Awaited<ReturnType<typeof setup>>['app'], name = 'Pixel') {
@@ -774,5 +819,181 @@ describe('ebooks: sync', () => {
     });
     expect(await correct(id, { baseVersion: 99, fields })).toMatchObject({ status: 'rejected' });
     expect(await correct(uuidv7(), { baseVersion, fields })).toMatchObject({ status: 'rejected' });
+  });
+});
+
+describe('ebooks: export and import', () => {
+  type Made = Awaited<ReturnType<typeof setup>>;
+  const exported = async ({ app, web }: Made, as: 'full' | 'json' = 'full') =>
+    (await app.inject({ url: `/api/v1/export/${as}`, cookies: { ol_session: web.token } })).rawPayload;
+  const bring = async ({ app, web }: Made, payload: Buffer, dryRun = false): Promise<ImportReport> =>
+    (
+      await app.inject({
+        ...{ method: 'POST', url: `/api/v1/import?dryRun=${dryRun}`, payload },
+        headers: { origin: ORIGIN, 'content-type': 'application/octet-stream' },
+        cookies: { ol_session: web.token },
+      })
+    ).json();
+  const fields = ({ id: _id, ...b }: EbookDTO) => b;
+
+  /** A folder with a cover and data to read, and what the owner wrote on two of its books. */
+  async function owned() {
+    const drive = fakeDrive();
+    drive.put('a1', 'Ana Gil - Uno.epub');
+    drive.put('a2', 'Ana Gil - Uno.m4b');
+    drive.put('b1', 'Beto Paz - Dos.pdf');
+    drive.put('c1', 'Carla Sol - Tres.epub');
+    drive.contents.set('a1', {
+      file: epub('<dc:publisher>Cátedra</dc:publisher>', await picture('#223344')),
+    });
+    const made = await setup(drive);
+    const [uno, dos] = await made.list('?sort=author');
+    const patch = (id: string, f: object) => made.web.patch(`/ebooks/${id}`, { fields: f });
+    expect((await patch(uno!.id, { title: 'Uno (corregido)', favorite: true, notes: 'Mía' })).status).toBe(
+      200,
+    );
+    expect((await patch(dos!.id, { hidden: true })).status).toBe(200);
+    const all = async (m: Made) => [...(await m.list()), ...(await m.list('?hidden=true'))];
+    return { drive, made, all };
+  }
+
+  it('a new installation gets the same list, and the folder does not have to be read again', async () => {
+    const { drive, made, all } = await owned();
+    const before = await all(made);
+    expect(before.map((b) => b.publisher)).toContain('Cátedra');
+    const zip = await exported(made);
+
+    const target = await setup(drive, false);
+    const dry = await bring(target, zip, true);
+    expect(dry.counts.ebooks).toEqual({ created: 3, duplicates: 0, invalid: 0 });
+    expect(dry.issues).toEqual([]);
+    expect(await all(target)).toEqual([]);
+    expect((await bring(target, zip)).counts).toEqual(dry.counts);
+    expect(await all(target)).toEqual(before);
+    const cover = before.find((b) => b.coverAssetId)!.coverAssetId!;
+    const image = { url: `/api/v1/assets/${cover}`, cookies: { ol_session: target.web.token } };
+    expect((await target.app.inject(image)).statusCode).toBe(200);
+
+    // Connected again: the same books, and nothing is downloaded.
+    drive.requests.length = 0;
+    await target.web.put('/ebooks/source', { folder: ROOT });
+    await target.app.ebooks.idle();
+    expect(await all(target)).toEqual(before);
+    expect(drive.requests.filter((u) => u.searchParams.get('alt') === 'media')).toEqual([]);
+
+    const again = await bring(target, zip);
+    expect(again.counts.ebooks).toEqual({ created: 0, duplicates: 3, invalid: 0 });
+  });
+
+  it('a list made again gets the corrections and marks back, without losing newer ones', async () => {
+    const { drive, made, all } = await owned();
+    const before = await all(made);
+    const zip = await exported(made);
+    const target = await setup(drive);
+    const dos = (await target.list()).find((b) => b.title === 'Dos')!;
+    await target.web.patch(`/ebooks/${dos.id}`, { fields: { notes: 'Nueva', publisher: 'Mi editorial' } });
+
+    const r = await bring(target, zip);
+    expect(r.counts.ebooks).toEqual({ created: 0, updated: 2, duplicates: 1, invalid: 0 });
+    const after = await all(target);
+    const by = (list: EbookDTO[], title: string) => fields(list.find((b) => b.title === title)!);
+    expect(by(after, 'Uno (corregido)')).toEqual(by(before, 'Uno (corregido)'));
+    expect(by(after, 'Dos')).toMatchObject({ hidden: true, notes: 'Nueva', publisher: 'Mi editorial' });
+    expect(after.some((b) => before.some((x) => x.id === b.id))).toBe(false);
+    expect((await bring(target, zip)).counts.ebooks).toEqual({ created: 0, duplicates: 3, invalid: 0 });
+  });
+
+  it('a file uploaded again is known by its content', async () => {
+    const { made } = await owned();
+    const zip = await exported(made);
+    const other = fakeDrive();
+    other.put('z9', 'otro nombre.epub', { md5: 'md5-a1' });
+    const target = await setup(other);
+    const r = await bring(target, zip);
+    expect(r.counts.ebooks).toEqual({ created: 2, updated: 1, duplicates: 0, invalid: 0 });
+    expect((await target.list()).map((b) => b.title)).toContain('Uno (corregido)');
+  });
+
+  it('two books with the same content stay two', async () => {
+    const twins = (prefix: string) => {
+      const drive = fakeDrive();
+      drive.put(`${prefix}1`, 'Ana Gil - Uno.epub', { md5: 'same' });
+      drive.put(`${prefix}2`, 'Beto Paz - Dos.epub', { md5: 'same' });
+      return drive;
+    };
+    const made = await setup(twins('a'));
+    for (const b of await made.list())
+      await made.web.patch(`/ebooks/${b.id}`, { fields: { notes: b.title } });
+    const zip = await exported(made);
+    const clean = await setup(undefined, false);
+    expect((await bring(clean, zip)).counts.ebooks).toEqual({ created: 2, duplicates: 0, invalid: 0 });
+    expect(await clean.list()).toEqual(await made.list());
+    // Uploaded again: each one gets the notes of one of them.
+    const again = await setup(twins('b'));
+    expect((await bring(again, zip)).counts.ebooks).toMatchObject({ created: 0, updated: 2 });
+    expect((await again.list()).map((b) => b.notes).sort()).toEqual(['Dos', 'Uno']);
+  });
+
+  it('brings back a list that was deleted, under new ids that the phones receive', async () => {
+    const { made, all } = await owned();
+    const before = await all(made);
+    const zip = await exported(made);
+    expect((await made.web.del('/ebooks/source?list=delete')).status).toBeLessThan(300);
+    expect(await all(made)).toEqual([]);
+    expect((await bring(made, zip)).counts.ebooks).toEqual({ created: 3, duplicates: 0, invalid: 0 });
+    const after = await all(made);
+    expect(after.map(fields)).toEqual(before.map(fields));
+    const reg = await made.app.inject({
+      ...{ method: 'POST', url: '/api/v1/auth/devices' },
+      payload: { password: PASSWORD, name: 'Pixel', platform: 'android' },
+    });
+    const headers = { authorization: `Bearer ${reg.json().token}` };
+    const snap = (await made.app.inject({ url: '/api/v1/sync/snapshot', headers })).json() as SyncSnapshot;
+    expect(snap.ebooks.map((b) => b.id).sort()).toEqual(after.map((b) => b.id).sort());
+  });
+
+  it('without the covers they are read again, and bad rows are told apart', async () => {
+    const { drive, made } = await owned();
+    const lib = JSON.parse((await exported(made, 'json')).toString());
+    const [uno] = lib.ebooks;
+    expect(uno).not.toHaveProperty('sortTitle');
+    expect(JSON.stringify(lib)).not.toContain('PRIVATE KEY');
+    lib.ebooks.push(
+      { ...uno, id: uuidv7(), files: [] },
+      { ...uno, id: uuidv7(), files: [{ ...uno.files[0], id: 'x1', md5: null, name: 'carta.docx' }] },
+      {
+        ...uno,
+        id: uuidv7(),
+        files: [{ ...uno.files[0], id: 'x2', md5: null, link: 'javascript:alert(1)' }],
+      },
+      { ...uno, id: uuidv7(), corrections: { title: '' } },
+    );
+    const target = await setup(drive, false);
+    const r = await bring(target, Buffer.from(JSON.stringify(lib)));
+    expect(r.counts.ebooks).toEqual({ created: 3, duplicates: 0, invalid: 4 });
+    expect(r.issues.filter((i) => i.kind === 'warning').map((i) => i.message)).toEqual([
+      'Its cover is not in the file: imported without a cover.',
+    ]);
+    expect((await target.list()).map((b) => b.coverAssetId)).toEqual([null, null]);
+    await target.web.put('/ebooks/source', { folder: ROOT });
+    await target.app.ebooks.idle();
+    expect((await target.list()).filter((b) => b.coverAssetId)).toHaveLength(1);
+  });
+});
+
+describe('ebooks: the sample data', () => {
+  it('goes away when a real folder is connected, once it is confirmed', async () => {
+    const made = await setup(undefined, false);
+    loadDemo(new CatalogService(made.db), made.app.ebooks, 'en');
+    made.drive.put('f1', 'Ana Gil - Uno.epub');
+    await made.web.put('/ebooks/source', { folder: `https://drive.google.com/drive/folders/${ROOT}` });
+    await made.app.ebooks.idle();
+    expect(titles(await made.list())).toContain('Uno');
+    let source = await made.scan(24 * 60);
+    for (let i = 0; i < 3 && !source.pendingRemoval; i++) source = await made.scan(24 * 60);
+    expect(source.pendingRemoval).toBe(12);
+    await made.web.post('/ebooks/source/confirm', { action: 'remove' });
+    await made.app.ebooks.idle();
+    expect(titles(await made.list())).toEqual(['Uno']);
   });
 });

@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import io.github.rldona.openlibrary.AppContainer
 import io.github.rldona.openlibrary.R
+import io.github.rldona.openlibrary.core.PaperIndex
 import io.github.rldona.openlibrary.core.fmtDate
 import io.github.rldona.openlibrary.core.fmtSize
 import io.github.rldona.openlibrary.core.format
@@ -74,7 +75,10 @@ import io.github.rldona.openlibrary.ui.components.LoadingState
 import io.github.rldona.openlibrary.ui.components.LocalSnackbar
 import io.github.rldona.openlibrary.ui.components.readableWidth
 import io.github.rldona.openlibrary.ui.detail.NotesDialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -113,11 +117,13 @@ private fun ebookFieldLabel(field: String): Int =
 fun fmtIndex(i: Double): String = if (i % 1.0 == 0.0) i.toLong().toString() else i.toString()
 
 /** The book once read from the database; [book] is null if it is no longer in the folder. */
-data class EbookState(val book: EbookEntity?)
+data class EbookState(val book: EbookEntity?, /** The work of the library it also is. */ val paper: String? = null)
 
 class EbookViewModel(private val c: AppContainer, id: String) : ViewModel() {
     val covers = c.covers
-    val state = c.db.ebooks().one(id).map { EbookState(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val state = combine(c.db.ebooks().one(id), c.db.ebooks().paperBooks().map(::PaperIndex)) { b, paper ->
+        EbookState(b, b?.let(paper::worksOf)?.firstOrNull())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun mark(book: EbookEntity, field: String, value: JsonPrimitive) =
         viewModelScope.launch { c.writes.editEbook(book, JsonObject(mapOf(field to value))) }
@@ -153,6 +159,8 @@ fun EbookScreen(
     onCover: (assetId: String, title: String) -> Unit,
     /** An author was tapped: the ebooks by them. */
     onAuthor: (String) -> Unit,
+    /** The same book on paper. */
+    onPaper: (workId: String) -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val book = state?.book
@@ -239,6 +247,10 @@ fun EbookScreen(
                     if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     FormatRow(f) { link -> if (!openLink(context, link)) snackbar.showMessage(openFailed) }
                 }
+                state?.paper?.let { workId ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    LinkRow(stringResource(R.string.ebooks_alsoPaper), stringResource(R.string.ebooks_inLibrary), stringResource(R.string.ebooks_seePaper)) { onPaper(workId) }
+                }
             }
             Notes(book.notes) { editingNotes = true }
             Facts(book)
@@ -313,19 +325,26 @@ private fun Header(vm: EbookViewModel, b: EbookEntity, coverModifier: Modifier, 
 
 @Composable
 private fun FormatRow(f: EbookFormat, onOpen: (String) -> Unit) {
+    LinkRow(
+        f.format.uppercase(),
+        stringResource(kindOneLabel(f.kind)) + " · " + fmtSize(f.size),
+        stringResource(R.string.ebooks_open),
+        actionLabel = str(R.string.ebooks_openFormat, "format" to f.format.uppercase()),
+        onClick = f.link?.let { link -> { onOpen(link) } },
+    )
+}
+
+/** One of the forms the book is in, with the button that goes to it. */
+@Composable
+private fun LinkRow(title: String, text: String, action: String, actionLabel: String = action, onClick: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(f.format.uppercase(), style = MaterialTheme.typography.titleSmall)
-            Text(
-                stringResource(kindOneLabel(f.kind)) + " · " + fmtSize(f.size),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        f.link?.let { link ->
-            val label = str(R.string.ebooks_openFormat, "format" to f.format.uppercase())
-            FilledTonalButton(onClick = { onOpen(link) }, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = label }) {
-                Text(stringResource(R.string.ebooks_open))
+        if (onClick != null) {
+            FilledTonalButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = actionLabel }) {
+                Text(action)
             }
         }
     }

@@ -29,6 +29,14 @@ const STATS: StatsDTO = {
   subjects: [],
   languages: [{ key: 'es', count: 11 }],
   wishlistOpen: 2,
+  digital: {
+    books: 381,
+    kinds: [
+      { kind: 'ebook', count: 300 },
+      { kind: 'pdf', count: 90 },
+    ],
+    alsoPaper: 1,
+  },
 };
 
 beforeEach(() =>
@@ -55,14 +63,33 @@ describe('Stats', () => {
       'Subjects',
       'Languages',
     ]);
-    expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('Books read per year');
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'Digital',
+      'Books read per year',
+    ]);
     // A figure: its name (dt) and its number (dd).
     const works = screen.getByText('Works');
     expect(works.tagName).toBe('DT');
     expect(works.nextElementSibling?.textContent).toBe('13');
+    // The ebooks, apart: a line of their own.
+    const digital = screen.getByRole('group', { name: 'Digital' });
+    expect(within(digital).getByText('381 digital books')).toBeTruthy();
+    expect(within(digital).getByText('Ebooks: 300 · PDF: 90 · 1 also on paper')).toBeTruthy();
+    expect(within(digital).getByRole('button', { name: 'See the ebooks' })).toBeTruthy();
     // A chart: a list named by its heading, each row with its name and value as text.
     const authors = screen.getByRole('list', { name: 'Authors' });
     expect(within(authors).getByRole('listitem').textContent).toBe('George Orwell2');
     expect(await axeViolations(document.body)).toEqual([]);
+  });
+
+  it('says nothing of ebooks when there are none', async () => {
+    const none = { ...STATS, digital: { books: 0, kinds: [], alsoPaper: 0 } };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(none), { status: 200 })),
+    );
+    renderUi(<Stats />);
+    await screen.findByRole('heading', { level: 2, name: 'Collection' });
+    expect(screen.queryByRole('heading', { name: 'Digital' })).toBeNull();
   });
 });
