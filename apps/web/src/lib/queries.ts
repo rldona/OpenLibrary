@@ -15,6 +15,10 @@ export const keys = {
   work: (id: string) => ['work', id] as const,
   wishlist: ['wishlist'] as const,
   stats: ['stats'] as const,
+  ebooks: ['ebooks'] as const,
+  /** Apart from `ebooks`, so asking for the list again does not ask for these. */
+  ebookSource: ['ebook-source'] as const,
+  ebookFolders: ['ebook-folders'] as const,
   lookup: (isbn13: string) => ['lookup', isbn13] as const,
 };
 

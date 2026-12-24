@@ -5,6 +5,7 @@
  */
 import { sql } from 'drizzle-orm';
 import { check, index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { EBOOK_KINDS, type EbookFormat } from '@openlibrary/contracts';
 
 /** System key/value pairs: data epoch, copy code sequence… */
 export const meta = sqliteTable('meta', {
@@ -288,3 +289,52 @@ export const lookupCache = sqliteTable('lookup_cache', {
   payload: text('payload', { mode: 'json' }).notNull(),
   fetchedAt: text('fetched_at').notNull(),
 });
+
+/**
+ * Electronic books, one per title: what the owner's Drive folder holds (docs/02-ebooks-design.md).
+ * Not in the change log yet: that comes with the Android app.
+ */
+export const ebooks = sqliteTable(
+  'ebooks',
+  {
+    ...syncCols,
+    title: text('title').notNull(),
+    sortTitle: text('sort_title').notNull(),
+    authors: text('authors', { mode: 'json' }).$type<string[]>().notNull(),
+    sortAuthor: text('sort_author').notNull(),
+    /** Derived from the book's files. */
+    formats: text('formats', { mode: 'json' }).$type<EbookFormat[]>().notNull(),
+    folderPath: text('folder_path').notNull(),
+    /** When its first file was added to Drive. */
+    addedAt: text('added_at').notNull(),
+    /** None of its files is in the folder any more: hidden, and deleted after a while. */
+    missingSince: text('missing_since'),
+  },
+  (t) => [index('ebooks_title_idx').on(t.sortTitle)],
+);
+
+/** The files behind each ebook, by their Drive id. Server only. */
+export const ebookFiles = sqliteTable(
+  'ebook_files',
+  {
+    id: text('id').primaryKey(),
+    ebookId: text('ebook_id')
+      .notNull()
+      .references(() => ebooks.id),
+    folderId: text('folder_id').notNull(),
+    folderPath: text('folder_path').notNull(),
+    name: text('name').notNull(),
+    format: text('format').notNull(),
+    kind: text('kind', { enum: EBOOK_KINDS }).notNull(),
+    size: integer('size').notNull(),
+    md5: text('md5'),
+    link: text('link'),
+    createdTime: text('created_time').notNull(),
+    modifiedTime: text('modified_time').notNull(),
+    /** First complete scan that did not find it. */
+    absentSince: text('absent_since'),
+    /** A later scan did not find it either: it no longer counts for its book. */
+    goneAt: text('gone_at'),
+  },
+  (t) => [index('ebook_files_ebook_idx').on(t.ebookId)],
+);

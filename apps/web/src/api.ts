@@ -17,6 +17,14 @@ import type {
   CoverSearchParams,
   CoverSearchResult,
   DeviceList,
+  EbookDTO,
+  EbookFacets,
+  EbookFolders,
+  EbookPage,
+  EbookQuery,
+  EbookRemovalAnswer,
+  EbookSource,
+  EbookSourceInput,
   EditionPatch,
   HealthResponse,
   LibraryFacets,
@@ -158,6 +166,19 @@ export const api = {
   covers: (p: CoverSearchParams) => request<CoverSearchResult>('GET', `/lookup/covers?${qs(p)}`),
   uploadCover: (file: Blob) => request<AssetDTO>('POST', '/assets', file, { contentType: file.type }),
   fetchCover: (url: string) => request<AssetDTO>('POST', '/assets/fetch', { url }),
+
+  // ebooks
+  ebooks: (q: EbookQuery) => request<EbookPage>('GET', `/ebooks?${qs(q)}`),
+  ebook: (id: string) => request<EbookDTO>('GET', `/ebooks/${encodeURIComponent(id)}`),
+  ebookFacets: () => request<EbookFacets>('GET', '/ebooks/facets'),
+  ebookSource: () => request<EbookSource>('GET', '/ebooks/source'),
+  ebookFolders: () => request<EbookFolders>('GET', '/ebooks/source/folders'),
+  connectEbooks: (b: EbookSourceInput) => request<EbookSource>('PUT', '/ebooks/source', b),
+  disconnectEbooks: (list: 'keep' | 'delete') =>
+    request<EbookSource>('DELETE', `/ebooks/source?${qs({ list })}`),
+  scanEbooks: () => request<EbookSource>('POST', '/ebooks/source/scan'),
+  answerEbookRemoval: (action: EbookRemovalAnswer['action']) =>
+    request<EbookSource>('POST', '/ebooks/source/confirm', { action }),
 
   // import, export and backups (downloads are plain links to /export/*)
   importFile: (file: Blob, dryRun: boolean) =>

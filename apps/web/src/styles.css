@@ -919,6 +919,15 @@ main {
   font-size: 12.5cqw;
   text-wrap: balance;
   overflow-wrap: anywhere;
+  hyphens: auto;
+  /* A long title is cut before it reaches the author. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines, 8);
+  overflow: hidden;
+}
+.cover.gen .ct.long {
+  font-size: 9cqw;
 }
 .cover.gen .ca {
   position: absolute;
@@ -953,6 +962,7 @@ main {
   border: 1.3cqw solid var(--ac);
 }
 .cover.s1 .ct {
+  --lines: 5;
   top: 34%;
   text-align: center;
 }
@@ -2886,4 +2896,56 @@ button.card .a {
   .cover-picked {
     grid-column: auto;
   }
+}
+
+/* ---------- ebooks ---------- */
+.formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.357rem;
+}
+.card .formats {
+  margin-top: 0.429rem;
+}
+/* On phones: the library's paper and digital sides. */
+.paper-digital {
+  display: flex;
+  margin-bottom: var(--space-4);
+}
+.paper-digital a {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: var(--target-min);
+  color: var(--muted);
+  text-decoration: none;
+}
+.paper-digital a.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.steps {
+  max-width: 44rem;
+  margin: 0;
+  padding-left: 1.4rem;
+  display: grid;
+  gap: 1.429rem;
+}
+.steps p {
+  margin: 0.357rem 0;
+}
+.copy-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.571rem;
+  margin: 0.571rem 0;
+}
+.copy-line code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.copy-line input {
+  flex: 1 1 16rem;
 }

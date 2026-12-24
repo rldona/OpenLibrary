@@ -46,6 +46,7 @@ Provisioning sets `BACKUP_SCHEDULE=daily`, `BACKUP_KEEP=7`: at 03:00 UTC and at 
 - **It does not protect against** losing the volume, the service or the project: the snapshots live on that same volume. Covers (`assets/`) are not in the snapshot at all.
 - To keep a copy elsewhere by hand: `railway volume files --volume <volume> download /backups/library.db ./library.db`, or download the web's full export (zip with every record and cover).
 - **Google Drive** (optional, runbook §6.1): the server uploads a gzip of the database and the covers to the owner's Drive from the web, manually or every 1/5/10/15 minutes, only when something changed. It survives losing the volume or the project; restore with `drive-fetch` (runbook §7 c). It needs `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` in the service variables. Egress is negligible: covers are uploaded once.
+- **Ebooks** (optional, runbook §6.2): `GOOGLE_SERVICE_ACCOUNT_KEY` holds the key that reads the ebooks folder. The book files are never copied to the server.
 - Moving the workspace to Pro would allow a daily volume backup with one API call (`volumeInstanceBackupScheduleUpdate`, `kinds: [DAILY]`).
 
 ## Cost levers

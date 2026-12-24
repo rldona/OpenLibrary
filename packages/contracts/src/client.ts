@@ -11,3 +11,4 @@ export type * from './catalog.js';
 export type * from './sync.js';
 export type * from './stats.js';
 export type * from './portability.js';
+export type * from './ebooks.js';

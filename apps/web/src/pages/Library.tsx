@@ -9,6 +9,7 @@ import { keys, shortPath, useInvalidate, useLocations } from '../lib/queries';
 import { useListView } from '../lib/listView';
 import { navigate, openBook, useLocation } from '../lib/router';
 import { clearFilters, isFiltered, LibraryFilters, libraryQueryOf } from './LibraryFilters';
+import { PaperOrDigital } from './Ebooks';
 import { useI18n } from '../i18n';
 
 const PAGE = 60;
@@ -75,6 +76,7 @@ export function Library({ onAdd, favoritesOnly = false }: { onAdd: () => void; f
 
   return (
     <>
+      {!favoritesOnly && <PaperOrDigital digital={false} />}
       <div className="vh">
         <div>
           <h1 tabIndex={-1}>{title}</h1>

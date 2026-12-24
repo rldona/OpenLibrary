@@ -281,6 +281,8 @@ Base: `https://openlibrary.<tailnet>.ts.net/api/v1` · JSON · errors as RFC 945
 | GET | `/lookup/isbn/{isbn}` | normalised metadata proposal (provider proxy, 30-day cache) + existing edition | F1 ✔ |
 | GET | `/lookup/search?title=&author=` | up to 8 candidates from text read on a cover (Open Library + Google Books; partial results if a provider fails; `owned` for candidates with an ISBN already in the catalog) | F6 ✔ |
 | GET | `/lookup/covers?q=&title=&author=&isbn=&language=` | up to 40 covers for a book (its own data) or for what is typed in `q` (words or an ISBN): Open Library, Google Books and Apple Books (ebooks); same ISBN first, then the same title in the book's language; partial results if a provider fails; complete answers are kept 15 min in memory | Web ✔ |
+| GET | `/ebooks`, `/ebooks/facets`, `/ebooks/{id}` | electronic books found in a Google Drive folder ([design](02-ebooks-design.md)) | Web ✔ |
+| — | `/ebooks/source*` | that folder: status, shared folders, choose, look for changes, confirm a large removal, disconnect | Web ✔ |
 | POST / GET | `/assets` · `/assets/fetch` · `/assets/{sha256}?size=thumb\|full` | upload / fetch provider cover / download | F1 ✔ |
 | GET | `/sync/snapshot` · `/sync/pull?since=&epoch=&limit=` | full snapshot; state-based incremental pull (§6) | F2 ✔ |
 | POST | `/sync/push` | batch of offline ops, idempotent by `opId` (§6) | F3 ✔ |

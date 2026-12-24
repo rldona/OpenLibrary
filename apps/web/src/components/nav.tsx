@@ -9,7 +9,7 @@ import { LanguageSwitch, useI18n } from '../i18n';
 import { Icon, Logo } from './ui';
 
 export type View =
-  'library' | 'favorites' | 'locations' | 'wishlist' | 'stats' | 'covers' | 'data' | 'settings';
+  'library' | 'ebooks' | 'favorites' | 'locations' | 'wishlist' | 'stats' | 'covers' | 'data' | 'settings';
 
 type Dest = { view: View; to: string; icon: string; label: string; short: string; count?: number };
 
@@ -35,6 +35,8 @@ export function MainNav({
   });
   const main = [
     dest('library', '/', 'book', t('nav.library')),
+    // On the bottom bar it is the "Digital" side of the library.
+    ...(mode === 'bar' ? [] : [dest('ebooks', '/ebooks', 'ebook', t('nav.ebooks'))]),
     dest('favorites', '/favorites', 'heart', t('nav.favorites')),
     dest('locations', '/locations', 'tree', t('nav.locations')),
     dest('wishlist', '/wishlist', 'list', t('nav.wishlist'), t('nav.wishlistShort')),
@@ -45,7 +47,14 @@ export function MainNav({
   const settings = dest('settings', '/settings', 'gear', t('nav.settings'));
 
   // On the bottom bar, "Covers" and "Import and export" live under Settings, which stays marked there.
-  const shown = mode === 'bar' && (view === 'covers' || view === 'data') ? 'settings' : view;
+  const shown =
+    mode !== 'bar'
+      ? view
+      : view === 'ebooks'
+        ? 'library'
+        : view === 'covers' || view === 'data'
+          ? 'settings'
+          : view;
   const link = (d: Dest) => (
     <a
       key={d.view}

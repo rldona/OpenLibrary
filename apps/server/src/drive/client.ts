@@ -9,11 +9,11 @@ import type { Fetch } from '../lookup/providers.js';
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
-const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+export const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
-const API = 'https://www.googleapis.com/drive/v3';
+export const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
-const FOLDER_MIME = 'application/vnd.google-apps.folder';
+export const FOLDER_MIME = 'application/vnd.google-apps.folder';
 /** Google recommends simple multipart uploads only up to 5 MB; bigger files use a resumable session. */
 const MULTIPART_MAX = 5 * 1024 * 1024;
 
@@ -54,7 +54,7 @@ async function call(fetchImpl: Fetch, url: string, init: RequestInit, timeoutMs 
   }
 }
 
-async function tokenRequest(fetchImpl: Fetch, body: Record<string, string>) {
+export async function tokenRequest(fetchImpl: Fetch, body: Record<string, string>) {
   const res = await call(fetchImpl, TOKEN_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -92,18 +92,24 @@ export async function revokeToken(fetchImpl: Fetch, token: string): Promise<void
   }).catch(() => undefined);
 }
 
-const q = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+/** Escapes a value for a Drive search query. */
+export const q = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
-/** Drive client bound to one refresh token; caches the short-lived access token. */
-export class DriveClient {
+/** Authorised calls to Drive's REST API; caches the short-lived access token. Subclasses say how to get one. */
+export abstract class DriveRest {
   private access: { token: string; expiresAt: number } | null = null;
 
   constructor(
-    private readonly fetchImpl: Fetch,
-    private readonly oauth: OAuthClient,
-    readonly refreshToken: string,
-    private readonly now: () => Date = () => new Date(),
+    protected readonly fetchImpl: Fetch,
+    protected readonly now: () => Date = () => new Date(),
   ) {}
+
+  protected abstract requestToken(): Promise<{ access_token: string; expires_in?: number }>;
+
+  /** What to report when Google does not accept the token. */
+  protected unauthorized(): DriveError {
+    return new DriveError('errors.driveReconnect', {}, true);
+  }
 
   seed(accessToken: string, expiresIn: number): void {
     this.access = { token: accessToken, expiresAt: this.now().getTime() + expiresIn * 1000 };
@@ -111,17 +117,12 @@ export class DriveClient {
 
   private async token(): Promise<string> {
     if (this.access && this.access.expiresAt - 60_000 > this.now().getTime()) return this.access.token;
-    const t = await tokenRequest(this.fetchImpl, {
-      refresh_token: this.refreshToken,
-      client_id: this.oauth.clientId,
-      client_secret: this.oauth.clientSecret,
-      grant_type: 'refresh_token',
-    });
+    const t = await this.requestToken();
     this.seed(t.access_token, t.expires_in ?? 3600);
     return t.access_token;
   }
 
-  private async api(url: string, init: RequestInit = {}, timeoutMs?: number): Promise<Response> {
+  protected async api(url: string, init: RequestInit = {}, timeoutMs?: number): Promise<Response> {
     const headers = {
       ...(init.headers as Record<string, string>),
       authorization: `Bearer ${await this.token()}`,
@@ -129,15 +130,36 @@ export class DriveClient {
     const res = await call(this.fetchImpl, url, { ...init, headers }, timeoutMs);
     if (res.status === 401) {
       this.access = null;
-      throw new DriveError('errors.driveReconnect', {}, true);
+      throw this.unauthorized();
     }
     return res;
   }
 
-  private async json<T>(url: string, init: RequestInit = {}, timeoutMs?: number): Promise<T> {
+  protected async json<T>(url: string, init: RequestInit = {}, timeoutMs?: number): Promise<T> {
     const res = await this.api(url, init, timeoutMs);
     if (!res.ok) throw new DriveError('errors.driveFailed', { status: res.status });
     return (await res.json()) as T;
+  }
+}
+
+/** Drive client bound to one refresh token. */
+export class DriveClient extends DriveRest {
+  constructor(
+    fetchImpl: Fetch,
+    private readonly oauth: OAuthClient,
+    readonly refreshToken: string,
+    now?: () => Date,
+  ) {
+    super(fetchImpl, now);
+  }
+
+  protected requestToken() {
+    return tokenRequest(this.fetchImpl, {
+      refresh_token: this.refreshToken,
+      client_id: this.oauth.clientId,
+      client_secret: this.oauth.clientSecret,
+      grant_type: 'refresh_token',
+    });
   }
 
   /** E-mail of the connected Google account (null if Google does not say). */
