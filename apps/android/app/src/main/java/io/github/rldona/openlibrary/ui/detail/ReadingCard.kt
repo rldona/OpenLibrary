@@ -208,12 +208,12 @@ private fun historyLine(r: ReadingEntity): String {
 }
 
 @Composable
-private fun NotesDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+internal fun NotesDialog(initial: String, title: String = stringResource(R.string.reading_notes), onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.reading_notes)) },
-        text = { OutlinedTextField(value = text, onValueChange = { text = it }, minLines = 3, modifier = Modifier.fillMaxWidth()) },
+        title = { Text(title) },
+        text = { OutlinedTextField(value = text, onValueChange = { text = it.take(5000) }, minLines = 3, modifier = Modifier.fillMaxWidth()) },
         confirmButton = { TextButton(onClick = { onSave(text.trim()) }) { Text(stringResource(R.string.common_save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )

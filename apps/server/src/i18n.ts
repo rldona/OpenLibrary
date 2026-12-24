@@ -74,6 +74,8 @@ const SERVER: Record<Lang, Dict> = {
       'Another device changed {fields} of this wish while you were editing it. Nothing was overwritten.',
     'errors.conflict.quote':
       'Another device changed {fields} of this quote while you were editing it. Nothing was overwritten.',
+    'errors.conflict.ebook':
+      'Another device changed {fields} of this ebook while you were editing it. Nothing was overwritten.',
     // images
     'errors.imageNotFound': 'That image does not exist.',
     'errors.imageEmpty': 'The image is empty.',
@@ -87,6 +89,7 @@ const SERVER: Record<Lang, Dict> = {
     'errors.providerError': 'The provider answered {status}.',
     'errors.tooManyRedirects': 'Too many redirects.',
     'errors.lookupQueryRequired': 'Type at least a title or an author.',
+    'errors.coverQueryRequired': 'Type a title, an author or an ISBN to look for covers.',
     'errors.lookupQueryTooLong': 'The title or author is too long (200 characters at most).',
     // import / export
     'errors.importEmpty': 'The file is empty.',
@@ -115,6 +118,7 @@ const SERVER: Record<Lang, Dict> = {
     'import.codeTaken': 'Code {code} is already used: it got {newCode}.',
     'import.notANumber': 'Not a number: {value}.',
     'import.imageInvalid': 'Not a usable image.',
+    'import.ebookWithoutFiles': 'None of its files is an ebook.',
     'import.discardedWishSkipped': 'A discarded wish: skipped (discarded wishes are deleted now).',
     // backups to Google Drive
     'errors.driveNotConfigured':
@@ -123,6 +127,13 @@ const SERVER: Record<Lang, Dict> = {
     'errors.driveReconnect': 'Google Drive no longer accepts the authorisation. Connect it again.',
     'errors.driveUnreachable': 'Google Drive cannot be reached.',
     'errors.driveFailed': 'Google Drive answered with an error ({status}).',
+    // ebooks
+    'errors.ebooksNotConfigured': 'Ebooks are not set up on the server: set GOOGLE_SERVICE_ACCOUNT_KEY.',
+    'errors.ebooksKeyRejected': 'Google does not accept the ebooks key. Create a new one.',
+    'errors.ebooksFolderUnreachable':
+      'The folder cannot be read. Check that it still exists and is shared with {email}.',
+    'errors.ebooksBadLink': 'That is not the link of a Google Drive folder.',
+    'errors.ebooksNoFolder': 'Choose the ebooks folder first.',
     'errors.backupRunning': 'A backup is already in progress.',
     'errors.backupFailed': 'The backup failed: {reason}',
   },
@@ -196,6 +207,8 @@ const SERVER: Record<Lang, Dict> = {
       'Otro dispositivo cambió {fields} de este deseo mientras lo editabas. No se ha sobrescrito nada.',
     'errors.conflict.quote':
       'Otro dispositivo cambió {fields} de esta cita mientras la editabas. No se ha sobrescrito nada.',
+    'errors.conflict.ebook':
+      'Otro dispositivo cambió {fields} de este ebook mientras lo editabas. No se ha sobrescrito nada.',
     'errors.imageNotFound': 'Esa imagen no existe.',
     'errors.imageEmpty': 'La imagen está vacía.',
     'errors.imageInvalid': 'El archivo no es una imagen válida (usa JPEG, PNG o WebP).',
@@ -208,6 +221,7 @@ const SERVER: Record<Lang, Dict> = {
     'errors.providerError': 'El proveedor respondió {status}.',
     'errors.tooManyRedirects': 'Demasiadas redirecciones.',
     'errors.lookupQueryRequired': 'Escribe al menos un título o un autor.',
+    'errors.coverQueryRequired': 'Escribe un título, un autor o un ISBN para buscar portadas.',
     'errors.lookupQueryTooLong': 'El título o el autor son demasiado largos (200 caracteres como máximo).',
     // importar / exportar
     'errors.importEmpty': 'El archivo está vacío.',
@@ -236,6 +250,7 @@ const SERVER: Record<Lang, Dict> = {
     'import.codeTaken': 'El código {code} ya está en uso: se le asigna {newCode}.',
     'import.notANumber': 'No es un número: {value}.',
     'import.imageInvalid': 'No es una imagen utilizable.',
+    'import.ebookWithoutFiles': 'Ninguno de sus archivos es un ebook.',
     'import.discardedWishSkipped':
       'Un deseo descartado: se omite (ahora los deseos descartados se eliminan).',
     'errors.driveNotConfigured':
@@ -244,6 +259,13 @@ const SERVER: Record<Lang, Dict> = {
     'errors.driveReconnect': 'Google Drive ya no acepta la autorización. Vuelve a conectarlo.',
     'errors.driveUnreachable': 'No se puede contactar con Google Drive.',
     'errors.driveFailed': 'Google Drive respondió con un error ({status}).',
+    'errors.ebooksNotConfigured':
+      'Los ebooks no están configurados en el servidor: define GOOGLE_SERVICE_ACCOUNT_KEY.',
+    'errors.ebooksKeyRejected': 'Google no acepta la clave de los ebooks. Crea una nueva.',
+    'errors.ebooksFolderUnreachable':
+      'No se puede leer la carpeta. Comprueba que sigue existiendo y que está compartida con {email}.',
+    'errors.ebooksBadLink': 'Ese no es el enlace de una carpeta de Google Drive.',
+    'errors.ebooksNoFolder': 'Elige primero la carpeta de los ebooks.',
     'errors.backupRunning': 'Ya hay una copia de seguridad en curso.',
     'errors.backupFailed': 'La copia de seguridad falló: {reason}',
   },

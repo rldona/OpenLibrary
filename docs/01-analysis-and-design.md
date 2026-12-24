@@ -271,7 +271,7 @@ Base: `https://openlibrary.<tailnet>.ts.net/api/v1` · JSON · errors as RFC 945
 | POST | `/auth/devices` | registers a device → `{deviceId, token}` (Android) | F0 ✔ |
 | GET / DELETE | `/auth/devices[/{id}]` | list / revoke sessions and devices | F0 ✔ |
 | POST | `/auth/password` | change password (revokes other sessions) | F0 ✔ |
-| GET | `/library?q=&location=&subject=&language=&favorite=&sort=&limit=&offset=` · `/library/facets` | paginated listing with FTS search; facets; each item carries `favorite` and the latest rating | F1 ✔ |
+| GET | `/library?q=&location=&subject=&language=&favorite=&cover=none\|small&sort=&limit=&offset=` · `/library/facets` | paginated listing with FTS search; facets; each item carries `favorite` and the latest rating | F1 ✔ |
 | POST | `/books` | work (new or existing) + edition + first copy, atomically; 409 `duplicate-isbn` | F1 ✔ |
 | GET / PATCH | `/works/{id}` | work + editions + copies; PATCH with `baseVersion` and field merge | F1 ✔ |
 | POST / DELETE | `/works/{id}/favorite` | favorite mark (a synced work field; web and Android) | Web ✔ · Android ✔ |
@@ -280,6 +280,9 @@ Base: `https://openlibrary.<tailnet>.ts.net/api/v1` · JSON · errors as RFC 945
 | GET / POST / PATCH / DELETE | `/locations[/{id}]` | tree with cumulative counts | F1 ✔ |
 | GET | `/lookup/isbn/{isbn}` | normalised metadata proposal (provider proxy, 30-day cache) + existing edition | F1 ✔ |
 | GET | `/lookup/search?title=&author=` | up to 8 candidates from text read on a cover (Open Library + Google Books; partial results if a provider fails; `owned` for candidates with an ISBN already in the catalog) | F6 ✔ |
+| GET | `/lookup/covers?q=&title=&author=&isbn=&language=` | up to 40 covers for a book (its own data) or for what is typed in `q` (words or an ISBN): Open Library, Google Books and Apple Books (ebooks); same ISBN first, then the same title in the book's language; partial results if a provider fails; complete answers are kept 15 min in memory | Web and Android ✔ |
+| GET / PATCH | `/ebooks`, `/ebooks/facets`, `/ebooks/{id}` | electronic books found in a Google Drive folder ([design](02-ebooks-design.md)); Android gets them through the sync | Web ✔ |
+| — | `/ebooks/source*` | that folder: status, shared folders, choose, look for changes, confirm a large removal, disconnect | Web ✔ |
 | POST / GET | `/assets` · `/assets/fetch` · `/assets/{sha256}?size=thumb\|full` | upload / fetch provider cover / download | F1 ✔ |
 | GET | `/sync/snapshot` · `/sync/pull?since=&epoch=&limit=` | full snapshot; state-based incremental pull (§6) | F2 ✔ |
 | POST | `/sync/push` | batch of offline ops, idempotent by `opId` (§6) | F3 ✔ |
@@ -298,7 +301,7 @@ Base: `https://openlibrary.<tailnet>.ts.net/api/v1` · JSON · errors as RFC 945
   "existing": null, "errors": [] }
 ```
 
-**Full export format** (`library.json`, `"format": "openlibrary"`, versioned `format_version: 1`, schemas in `packages/contracts/src/portability.ts`): arrays `works, editions, copies, locations, reading_sessions, quotes, wishlist, assets` of live records (camelCase fields as in the API, without `version`) with ID-based relations; covers under `assets/<id>.jpg`. Re-importable without loss (it is also the "logical" restore format).
+**Full export format** (`library.json`, `"format": "openlibrary"`, versioned `format_version: 1`, schemas in `packages/contracts/src/portability.ts`): arrays `works, editions, copies, locations, reading_sessions, quotes, wishlist, ebooks, assets` of live records (camelCase fields as in the API, without `version`) with ID-based relations; covers under `assets/<id>.jpg`. Re-importable without loss (it is also the "logical" restore format).
 
 **Import rules**: an id already in the library is a duplicate (skipped, so importing twice changes nothing); an edition whose ISBN exists is a duplicate and its copies/readings/quotes go to the existing edition and work; a record that fails validation or needs a record that is neither in the file nor in the library is invalid; optional links to something missing (location, cover, copy of a quote…) are dropped with a warning; copy codes are kept and a taken code gets a new one. Every created record goes to the change log, so devices pull it. The CSV (one row per copy, columns in `CSV_COLUMNS`, `,` or `;`) creates works, editions, copies, location paths and the latest reading; a row without `code`/`copy_id` for a book already in the library is taken as a duplicate.
 

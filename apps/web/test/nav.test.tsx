@@ -42,9 +42,25 @@ describe('adaptive navigation', () => {
     setWidth(800);
     const { container } = renderUi(<Nav />);
     expect(container.querySelector('.side.rail')).toBeTruthy();
-    expectLinks(['Library', 'Favorites', 'Locations 15', 'Wishlist 2', 'Statistics', 'Data', 'Settings']);
+    expectLinks([
+      'Library',
+      'Ebooks',
+      'Favorites',
+      'Locations 15',
+      'Wishlist 2',
+      'Statistics',
+      'Covers',
+      'Data',
+      'Settings',
+    ]);
     expect(container.querySelector('.badge-n')!.textContent).toBe('15');
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+  });
+
+  it('on the bottom bar, the ebooks are part of the library', () => {
+    setWidth(375);
+    renderUi(<MainNav mode="bar" view="ebooks" counts={{}} onSignOut={vi.fn()} />);
+    expect(screen.getByRole('link', { name: 'Library' }).getAttribute('aria-current')).toBe('page');
   });
 
   it('is the side menu from 1200 px', () => {
@@ -54,10 +70,12 @@ describe('adaptive navigation', () => {
     expect(container.querySelector('.brand')!.textContent).toBe('OpenLibrary');
     expectLinks([
       'Library',
+      'Ebooks',
       'Favorites',
       'Locations 15',
       'Wish list 2',
       'Statistics',
+      'Covers',
       'Import and export',
       'Settings',
     ]);

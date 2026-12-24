@@ -1,6 +1,7 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { formatIsbn, type EditionDTO, type WorkDTO, type CopyDTO } from '@openlibrary/contracts/client';
 import { api, coverUrl, errorText } from '../api';
+import { ChangeCoverDialog } from '../components/coverSearch';
 import { CoverButton } from '../components/coverViewer';
 import { Banner, Cover, Icon } from '../components/ui';
 import { ConfirmDialog, SidePanel } from '../components/dialog';
@@ -8,8 +9,8 @@ import { useToast } from '../components/snackbar';
 import { ErrorState, LoadingState } from '../components/states';
 import { useDocumentTitle } from '../lib/title';
 import { fmtDate, fmtPrice, langName } from '../lib/format';
-import { useInvalidate, useLocations, useWork, shortPath } from '../lib/queries';
-import { closeBook, openBook, setParams, useLocation } from '../lib/router';
+import { useDigital, useInvalidate, useLocations, useWork, shortPath } from '../lib/queries';
+import { closeBook, navigate, openBook, setParams, useLocation } from '../lib/router';
 import { useI18n } from '../i18n';
 import { QuotesSection } from './QuotesSection';
 import { ReadingSection } from './ReadingSection';
@@ -27,11 +28,15 @@ export function BookDrawer(actions: DrawerActions) {
   const { params } = useLocation();
   const workId = params.get('book');
   const work = useWork(workId);
+  const digital = useDigital(workId);
   const locs = useLocations();
   const toast = useToast();
   const invalidate = useInvalidate();
   const titleId = useId();
   const [deleting, setDeleting] = useState<EditionDTO | null>(null);
+  const [changingCover, setChangingCover] = useState(false);
+  // Going back with the dialog open closes the book too: it must not reopen with the next one.
+  useEffect(() => setChangingCover(false), [workId]);
 
   const open = !!workId;
   const data = work.data;
@@ -146,6 +151,9 @@ export function BookDrawer(actions: DrawerActions) {
                 </button>
                 <button className="btn sm" onClick={() => actions.editBook(data.work, ed)}>
                   {t('drawer.editBook')}
+                </button>
+                <button className="btn sm" onClick={() => setChangingCover(true)}>
+                  {t('covers.change')}
                 </button>
                 <button className="btn sm" onClick={() => actions.addCopy(ed.id, data.work.title)}>
                   {t('drawer.addCopy')}
@@ -284,12 +292,50 @@ export function BookDrawer(actions: DrawerActions) {
             )}
           </section>
 
+          {!!digital.data?.items.length && (
+            <section className="sec">
+              <h3>{t('ebooks.alsoDigital')}</h3>
+              <ul className="list">
+                {digital.data.items.map((b) => (
+                  <li key={b.id}>
+                    <span>
+                      <b>{b.title}</b>{' '}
+                      <span className="muted small">
+                        {b.formats.map((f) => f.format.toUpperCase()).join(' · ')}
+                      </span>
+                    </span>
+                    <button
+                      className="btn sm"
+                      onClick={() => navigate(`/ebooks?ebook=${encodeURIComponent(b.id)}`)}
+                    >
+                      {t('ebooks.seeDigital')}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <section className="sec muted small">
             <button className="btn sm ghost danger" onClick={() => setDeleting(ed)}>
               {t('drawer.deleteEdition')}
             </button>
           </section>
         </>
+      )}
+      {changingCover && data && ed && (
+        <ChangeCoverDialog
+          book={{
+            workId: data.work.id,
+            editionId: ed.id,
+            title: data.work.title,
+            authors: data.work.authors,
+            isbn13: ed.isbn13,
+            language: ed.language,
+            coverAssetId: ed.coverAssetId,
+          }}
+          onClose={() => setChangingCover(false)}
+        />
       )}
       {deleting && (
         <ConfirmDialog

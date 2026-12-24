@@ -20,7 +20,7 @@ export function Settings({
   onLogout: () => void;
   /** Signs out of this browser. */
   onSignOut: () => void;
-  /** Narrow screens: the bottom bar has no room for "Import and export" and "Sign out", so they are here. */
+  /** Narrow screens: the bottom bar has no room for "Covers", "Import and export" and "Sign out": here. */
   compact?: boolean;
 }) {
   const { t } = useI18n();
@@ -130,6 +130,16 @@ export function Settings({
             <h3>{t('settings.more')}</h3>
             <p className="muted">{t('settings.moreHint')}</p>
             <div className="actions tight">
+              <a
+                className="btn"
+                href="/covers"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/covers');
+                }}
+              >
+                <Icon name="image" size={16} /> {t('nav.covers')}
+              </a>
               <a
                 className="btn"
                 href="/data"

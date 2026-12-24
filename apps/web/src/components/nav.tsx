@@ -1,14 +1,15 @@
 /**
  * The app's main navigation in its three forms (lib/media.ts): the side menu (≥ 1200 px), a navigation
  * rail (600–1199 px) and a bottom navigation bar (< 600 px). The bar carries the five main destinations;
- * "Import and export" and "Sign out" are under Settings there.
+ * "Covers", "Import and export" and "Sign out" are under Settings there.
  */
 import { navigate } from '../lib/router';
 import type { NavMode } from '../lib/media';
 import { LanguageSwitch, useI18n } from '../i18n';
 import { Icon, Logo } from './ui';
 
-export type View = 'library' | 'favorites' | 'locations' | 'wishlist' | 'stats' | 'data' | 'settings';
+export type View =
+  'library' | 'ebooks' | 'favorites' | 'locations' | 'wishlist' | 'stats' | 'covers' | 'data' | 'settings';
 
 type Dest = { view: View; to: string; icon: string; label: string; short: string; count?: number };
 
@@ -34,16 +35,26 @@ export function MainNav({
   });
   const main = [
     dest('library', '/', 'book', t('nav.library')),
+    // On the bottom bar it is the "Digital" side of the library.
+    ...(mode === 'bar' ? [] : [dest('ebooks', '/ebooks', 'ebook', t('nav.ebooks'))]),
     dest('favorites', '/favorites', 'heart', t('nav.favorites')),
     dest('locations', '/locations', 'tree', t('nav.locations')),
     dest('wishlist', '/wishlist', 'list', t('nav.wishlist'), t('nav.wishlistShort')),
     dest('stats', '/stats', 'chart', t('nav.stats')),
   ];
+  const covers = dest('covers', '/covers', 'image', t('nav.covers'));
   const data = dest('data', '/data', 'download', t('nav.data'), t('nav.dataShort'));
   const settings = dest('settings', '/settings', 'gear', t('nav.settings'));
 
-  // On the bottom bar, "Import and export" lives under Settings, which stays marked there.
-  const shown = mode === 'bar' && view === 'data' ? 'settings' : view;
+  // On the bottom bar, "Covers" and "Import and export" live under Settings, which stays marked there.
+  const shown =
+    mode !== 'bar'
+      ? view
+      : view === 'ebooks'
+        ? 'library'
+        : view === 'covers' || view === 'data'
+          ? 'settings'
+          : view;
   const link = (d: Dest) => (
     <a
       key={d.view}
@@ -104,6 +115,7 @@ export function MainNav({
       <nav aria-label={t('a11y.mainNav')}>
         {main.map(link)}
         {mode === 'drawer' && <div className="sep" />}
+        {link(covers)}
         {link(data)}
         {link(settings)}
       </nav>

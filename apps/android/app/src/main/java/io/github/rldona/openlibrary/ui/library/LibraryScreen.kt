@@ -1,5 +1,6 @@
 package io.github.rldona.openlibrary.ui.library
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -353,6 +354,8 @@ fun LibraryScreen(
     onReview: () -> Unit,
     /** "Place" on the not-placed notice: the books without a place, to give them one. */
     onPlace: () -> Unit = {},
+    /** The "Paper | Digital" switch, over the search bar; it hides with it. */
+    switch: (@Composable () -> Unit)? = null,
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     if (adding) {
@@ -438,6 +441,7 @@ fun LibraryScreen(
                 label = "header",
             )
             Column(Modifier.background(header).statusBarsPadding()) {
+                switch?.let { AnimatedVisibility(!scrolled) { it() } }
                 AppBarWithSearch(
                     state = searchState,
                     inputField = inputField,
@@ -525,7 +529,7 @@ fun LibraryScreen(
 }
 
 /** The sort labels, shared with the web ("Title A→Z"…). */
-private val SORT_LABELS = listOf(
+internal val SORT_LABELS = listOf(
     LibrarySort.Title to R.string.library_sort_title,
     LibrarySort.Author to R.string.library_sort_author,
     LibrarySort.Added to R.string.library_sort_added,
@@ -533,7 +537,7 @@ private val SORT_LABELS = listOf(
 
 /** One button for how the books look (covers or list) and their order; the order is remembered on this phone. */
 @Composable
-private fun ViewSortMenu(grid: Boolean, onGrid: (Boolean) -> Unit, sort: LibrarySort, onSort: (LibrarySort) -> Unit) {
+internal fun ViewSortMenu(grid: Boolean, onGrid: (Boolean) -> Unit, sort: LibrarySort, onSort: (LibrarySort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -582,20 +586,7 @@ private fun Filters(state: LibraryState, vm: LibraryViewModel) {
     // a line below.
     Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FitRow(gap = 8.dp) {
-            // Just the heart; TalkBack reads "Favorites".
-            val favorites = stringResource(R.string.nav_favorites)
-            FilterChip(
-                selected = state.favoritesOnly,
-                onClick = { vm.favoritesOnly.value = !state.favoritesOnly },
-                label = {
-                    Icon(
-                        if (state.favoritesOnly) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = favorites,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                },
-            )
+            FavoritesChip(state.favoritesOnly) { vm.favoritesOnly.value = !state.favoritesOnly }
             if (state.genres.isNotEmpty() || state.genre != null) GenreFilter(state) { vm.genre.value = it }
             ReadingFilter(state, onSelect = vm::setReading)
             LocationFilter(state, onSelect = vm::setLocation)
@@ -630,7 +621,7 @@ private fun Filters(state: LibraryState, vm: LibraryViewModel) {
  * when they do not, only the widest ones shrink, to the same width, so short labels stay whole.
  */
 @Composable
-private fun FitRow(gap: Dp, content: @Composable () -> Unit) {
+internal fun FitRow(gap: Dp, content: @Composable () -> Unit) {
     Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
         val space = gap.roundToPx()
         val total = constraints.maxWidth
@@ -666,7 +657,7 @@ private fun FitRow(gap: Dp, content: @Composable () -> Unit) {
 
 /** A dropdown chip's label: the text, cut with "…" when the chip is narrow, and the arrow at the end. */
 @Composable
-private fun DropdownLabel(text: String) {
+internal fun DropdownLabel(text: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -836,8 +827,25 @@ private fun RatingFlap(value: Double, modifier: Modifier = Modifier) {
     }
 }
 
+/** The favorites filter: just the heart; TalkBack reads "Favorites". */
 @Composable
-private fun FavoriteBadge(modifier: Modifier = Modifier) {
+internal fun FavoritesChip(selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            Icon(
+                if (selected) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                contentDescription = stringResource(R.string.nav_favorites),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+    )
+}
+
+@Composable
+internal fun FavoriteBadge(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = CircleShape,
@@ -855,7 +863,7 @@ private fun FavoriteBadge(modifier: Modifier = Modifier) {
 
 /** The heart of a list row: a toggle, quiet until it is on. */
 @Composable
-private fun FavoriteButton(favorite: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun FavoriteButton(favorite: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     IconButton(onClick = onClick, modifier = modifier.size(32.dp)) {
         Icon(
             if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,

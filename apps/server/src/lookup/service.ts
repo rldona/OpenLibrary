@@ -1,6 +1,8 @@
 import { eq } from 'drizzle-orm';
 import {
   normalizeIsbn,
+  type CoverSearchParams,
+  type CoverSearchResult,
   type Lang,
   type LookupResult,
   type MetadataProposal,
@@ -11,16 +13,22 @@ import { lookupCache } from '../db/schema.js';
 import { badRequest } from '../errors.js';
 import type { Clock } from '../auth/service.js';
 import type { CatalogService } from '../catalog/service.js';
+import { coversByText, coversOfBook } from './covers.js';
 import { mergeProposals, PROVIDERS, type Fetch } from './providers.js';
 import { searchCandidates } from './search.js';
 import { translateSubjects } from './subjects.js';
 
 const FOUND_TTL_MS = 30 * 24 * 3600_000;
 const MISS_TTL_MS = 24 * 3600_000;
+/** Covers are looked at, compared and looked at again: kept in memory only for a while. */
+const COVERS_TTL_MS = 15 * 60_000;
+const COVERS_MAX = 50;
 
 type Cached = { sources: string[]; proposal: MetadataProposal | null };
 
 export class LookupService {
+  private readonly covers = new Map<string, { at: number; result: CoverSearchResult }>();
+
   constructor(
     private readonly db: Db,
     private readonly catalog: CatalogService,
@@ -96,5 +104,36 @@ export class LookupService {
       sources: result.sources,
       errors: result.errors,
     };
+  }
+
+  /** Other covers for a book, or for what the user typed (`q`). Nothing is stored. */
+  async searchCovers(raw: CoverSearchParams, lang: Lang): Promise<CoverSearchResult> {
+    const q = raw.q?.trim() || null;
+    const title = raw.title?.trim() || null;
+    const language = raw.language?.trim() || null;
+    let isbn13: string | null = null;
+    if (raw.isbn?.trim()) {
+      const n = normalizeIsbn(raw.isbn);
+      if (!n.ok) throw badRequest(`isbn.${n.reason}`);
+      isbn13 = n.isbn13;
+    }
+    if (!q && !title && !isbn13) throw badRequest('errors.coverQueryRequired');
+
+    const author = raw.author?.trim() || null;
+    const key = JSON.stringify(q ? [q, language ?? lang] : [title, author, isbn13, language]);
+    const now = this.now().getTime();
+    const cached = this.covers.get(key);
+    if (cached && now - cached.at < COVERS_TTL_MS) return cached.result;
+
+    const result = q
+      ? await coversByText(this.fetchImpl, q, language ?? lang)
+      : await coversOfBook(this.fetchImpl, { title, author, isbn13, language });
+    // As with ISBNs, an answer with a provider missing is not worth keeping.
+    if (!result.errors.length) {
+      this.covers.delete(key);
+      this.covers.set(key, { at: now, result });
+      if (this.covers.size > COVERS_MAX) this.covers.delete(this.covers.keys().next().value!);
+    }
+    return result;
   }
 }

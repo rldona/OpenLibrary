@@ -5,6 +5,7 @@ import io.github.rldona.openlibrary.core.fold
 import io.github.rldona.openlibrary.core.uuidv7
 import io.github.rldona.openlibrary.data.AppDatabase
 import io.github.rldona.openlibrary.data.CopyEntity
+import io.github.rldona.openlibrary.data.EbookEntity
 import io.github.rldona.openlibrary.data.EditionEntity
 import io.github.rldona.openlibrary.data.LocationEntity
 import io.github.rldona.openlibrary.data.OutboxEntity
@@ -22,6 +23,7 @@ import io.github.rldona.openlibrary.network.NewWish
 import io.github.rldona.openlibrary.network.NewQuote
 import io.github.rldona.openlibrary.network.Op
 import io.github.rldona.openlibrary.network.OpJson
+import io.github.rldona.openlibrary.network.EbookPatch
 import io.github.rldona.openlibrary.network.Patch
 import io.github.rldona.openlibrary.network.rebased
 import java.time.Instant
@@ -151,6 +153,17 @@ class LocalWrites(
 
     suspend fun deleteQuote(quote: QuoteEntity) = enqueue(Op.QuoteDelete(uuidv7(), quote.id))
 
+    // ---------------- Ebooks ----------------
+    /** Corrects an ebook, or marks it (favorite, hidden, notes): only what changed; the files never overwrite it again. */
+    suspend fun editEbook(book: EbookEntity, fields: JsonObject, coverPhoto: String? = null) {
+        if (coverPhoto != null) outbox.addUpload(PendingUploadEntity(coverPhoto, now()))
+        enqueue(Op.EbookUpdate(uuidv7(), book.id, EbookPatch(baseOf(book.version), fields)))
+    }
+
+    /** Drops corrections. The phone does not know what the files say: the data arrives with the next sync. */
+    suspend fun useFileData(book: EbookEntity, fields: List<String>) =
+        enqueue(Op.EbookUpdate(uuidv7(), book.id, EbookPatch(baseOf(book.version), JsonObject(emptyMap()), fields)))
+
     // ---------------- Conflicts and rejections ----------------
     /** Re-sends my values on top of the server's current version. `edited` replaces some of them (combine). */
     suspend fun keepMine(problem: OutboxEntity, edited: Map<String, String> = emptyMap()) {
@@ -261,6 +274,10 @@ class LocalWrites(
                 }
                 is Op.WishUpdate -> c.wishById(op.id)?.let { d.upsertWishes(listOf(patched(it, op.patch.fields, WishEntity.serializer()))) }
                 is Op.WishDelete -> d.deleteWishes(listOf(op.id))
+                is Op.EbookUpdate -> db.ebooks().byId(op.id)?.let { b ->
+                    val own = (b.ownerFields + (op.patch.fields.keys - EbookEntity.MARKS)).distinct() - op.ebookPatch.useFile.orEmpty().toSet()
+                    db.ebooks().upsert(listOf(patched(b, op.patch.fields, EbookEntity.serializer()).copy(ownerFields = own)))
+                }
                 is Op.ReadingUpdate -> c.readingById(op.id)?.let { r ->
                     val p = patched(r, op.patch.fields, ReadingEntity.serializer())
                     val dates = readingDates(op.patch.fields["status"]?.jsonPrimitive?.contentOrNull, p.startedOn, p.finishedOn)
@@ -338,6 +355,7 @@ private fun Op.typeName(): String =
         is Op.QuoteCreate -> "quote.create"
         is Op.QuoteUpdate -> "quote.update"
         is Op.QuoteDelete -> "quote.delete"
+        is Op.EbookUpdate -> "ebook.update"
     }
 
 private fun Op.entityId(): String =

@@ -14,7 +14,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { count, max } from 'drizzle-orm';
+import { count, isNotNull, max, ne, or } from 'drizzle-orm';
 import {
   API_PREFIX,
   DRIVE_BACKUP_INTERVALS,
@@ -145,12 +145,16 @@ export class DriveBackupService {
     this.scheduleNext();
   }
 
-  /** Changes whenever catalog data or covers change (or a backup is restored). */
+  /**
+   * Changes whenever catalog data or covers change (or a backup is restored). What the ebooks take from
+   * their files does not count, only the owner's corrections: it can be read again from the folder.
+   */
   private fingerprint(): string {
     const seq =
       this.db
         .select({ v: max(changeLog.seq) })
         .from(changeLog)
+        .where(or(ne(changeLog.entity, 'ebook'), isNotNull(changeLog.sessionId)))
         .get()?.v ?? 0;
     const covers = this.db.select({ n: count() }).from(assets).get()?.n ?? 0;
     return `${getMeta(this.db, 'epoch')}:${seq}:${covers}`;

@@ -17,6 +17,8 @@ import { Settings } from './pages/Settings';
 import { Login } from './pages/Login';
 import { Wishlist } from './pages/Wishlist';
 import { Stats } from './pages/Stats';
+import { Covers } from './pages/Covers';
+import { Ebooks } from './pages/Ebooks';
 import { Data } from './pages/Data';
 import { BookDrawer } from './pages/BookDrawer';
 import { BookForm } from './pages/BookForm';
@@ -85,25 +87,32 @@ function Shell({ onLogout }: { onLogout: () => void }) {
   const locs = useLocations();
   const wishes = useWishlist();
   const mode = useNavMode();
-  const view: View = path.startsWith('/favorites')
-    ? 'favorites'
-    : path.startsWith('/locations')
-      ? 'locations'
-      : path.startsWith('/wishlist')
-        ? 'wishlist'
-        : path.startsWith('/stats')
-          ? 'stats'
-          : path.startsWith('/data')
-            ? 'data'
-            : path.startsWith('/settings')
-              ? 'settings'
-              : 'library';
+  const view: View = path.startsWith('/ebooks')
+    ? 'ebooks'
+    : path.startsWith('/favorites')
+      ? 'favorites'
+      : path.startsWith('/locations')
+        ? 'locations'
+        : path.startsWith('/wishlist')
+          ? 'wishlist'
+          : path.startsWith('/stats')
+            ? 'stats'
+            : path.startsWith('/covers')
+              ? 'covers'
+              : path.startsWith('/data')
+                ? 'data'
+                : path.startsWith('/settings')
+                  ? 'settings'
+                  : 'library';
+  const searchesHere = view === 'library' || view === 'covers' || view === 'ebooks';
   const viewTitle = {
     library: t('nav.library'),
+    ebooks: t('nav.ebooks'),
     favorites: t('nav.favorites'),
     locations: t('nav.locations'),
     wishlist: t('nav.wishlist'),
     stats: t('nav.stats'),
+    covers: t('nav.covers'),
     data: t('nav.data'),
     settings: t('nav.settings'),
   }[view];
@@ -190,11 +199,15 @@ function Shell({ onLogout }: { onLogout: () => void }) {
       {mode !== 'bar' && nav}
       <main>
         <header className="top">
+          {/* In Covers and Ebooks the box filters their books; elsewhere it searches the library. The key keeps
+              a search being typed in one from landing on the other. */}
           <SearchBox
+            key={searchesHere ? view : 'library'}
+            scope={view === 'ebooks' ? 'ebooks' : 'library'}
             value={params.get('q') ?? ''}
-            live={view === 'library'}
+            live={searchesHere}
             onSearch={(q) =>
-              view === 'library'
+              searchesHere
                 ? setParams({ q }, { replace: true })
                 : navigate(q ? `/?q=${encodeURIComponent(q)}` : '/')
             }
@@ -208,10 +221,12 @@ function Shell({ onLogout }: { onLogout: () => void }) {
         </header>
         <section className="view" id="content" tabIndex={-1}>
           {view === 'library' && <Library key="library" onAdd={addBook} />}
+          {view === 'ebooks' && <Ebooks />}
           {view === 'favorites' && <Library key="favorites" onAdd={addBook} favoritesOnly />}
           {view === 'locations' && <Locations />}
           {view === 'wishlist' && <Wishlist onBought={boughtWish} />}
           {view === 'stats' && <Stats />}
+          {view === 'covers' && <Covers />}
           {view === 'data' && <Data />}
           {view === 'settings' && (
             <Settings onLogout={onLogout} onSignOut={() => void logout()} compact={mode === 'bar'} />
@@ -221,9 +236,12 @@ function Shell({ onLogout }: { onLogout: () => void }) {
       {mode === 'bar' && (
         <>
           {/* Material's FAB for the main action, above the navigation bar. */}
-          <button className="fab" onClick={addBook} aria-label={t('book.add')}>
-            <Icon name="plus" size={24} />
-          </button>
+          {/* Ebooks are added in Drive. */}
+          {view !== 'ebooks' && (
+            <button className="fab" onClick={addBook} aria-label={t('book.add')}>
+              <Icon name="plus" size={24} />
+            </button>
+          )}
           {nav}
         </>
       )}

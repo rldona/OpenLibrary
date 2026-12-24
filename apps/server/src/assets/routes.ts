@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
-import { AssetId, FetchAssetRequest, MetadataSearchParams } from '@openlibrary/contracts';
+import { AssetId, CoverSearchParams, FetchAssetRequest, MetadataSearchParams } from '@openlibrary/contracts';
 import { HttpError, notFound, parse } from '../errors.js';
 import { requireAuth } from '../auth/routes.js';
 import type { LookupService } from '../lookup/service.js';
@@ -60,5 +60,10 @@ export async function assetAndLookupRoutes(
     '/lookup/search',
     { logLevel: 'warn' },
     async (req) => lookup.search(parse(MetadataSearchParams, req.query, req.lang)),
+  );
+
+  /** Other covers for a book, to compare with the one it has. Logged at warn level, as above. */
+  app.get('/lookup/covers', { logLevel: 'warn' }, async (req) =>
+    lookup.searchCovers(parse(CoverSearchParams, req.query, req.lang), req.lang),
   );
 }

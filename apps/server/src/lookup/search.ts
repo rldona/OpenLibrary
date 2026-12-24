@@ -177,14 +177,14 @@ function editDistance(a: string, b: string, max: number): number {
 }
 
 /** Short words must match exactly; longer ones forgive one OCR slip (two from eight letters). */
-function sameToken(token: string, wanted: string): boolean {
+export function sameToken(token: string, wanted: string): boolean {
   if (token === wanted) return true;
   if (wanted.length < 4) return false;
   const max = wanted.length >= 8 ? 2 : 1;
   return editDistance(token, wanted, max) <= max;
 }
 
-function titleSimilarity(title: string, query: string): number {
+export function titleSimilarity(title: string, query: string): number {
   const normalized = normalizeText(title);
   if (!query) return 0;
   if (normalized === query) return 2;

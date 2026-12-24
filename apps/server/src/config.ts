@@ -1,3 +1,5 @@
+import { createPrivateKey, type KeyObject } from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 
@@ -52,6 +54,11 @@ const EnvSchema = z.object({
   GOOGLE_OAUTH_CLIENT_ID: z.string().trim().optional(),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().trim().optional(),
   /**
+   * Key of the Google service account that reads the ebooks folder: the JSON Google downloads, or the
+   * path of that file. Optional; without it the Ebooks section explains how to set it up.
+   */
+  GOOGLE_SERVICE_ACCOUNT_KEY: z.string().trim().optional(),
+  /**
    * SHA-256 fingerprints of the certificates that sign the Android app (as `keytool` prints them,
    * comma-separated). They go to /.well-known/assetlinks.json and make the app's origin acceptable
    * for passkeys. Each fork or self-hoster sets its own; without it, passkeys work on the web only.
@@ -68,6 +75,23 @@ export function parseTrustProxy(v: string | undefined): TrustProxy {
   if (v === 'true') return true;
   if (/^\d+$/.test(v)) return Number(v);
   return { header: v };
+}
+
+/** A KeyObject, not text: printing or serialising it never shows the key. */
+export type ServiceAccount = { email: string; key: KeyObject };
+
+/** The errors never quote the value: it is a secret and they end up in the log. */
+export function parseServiceAccount(v: string | undefined): ServiceAccount | null {
+  if (!v) return null;
+  try {
+    const json = JSON.parse(v.startsWith('{') ? v : fs.readFileSync(v, 'utf8')) as Record<string, unknown>;
+    if (json.type !== 'service_account' || typeof json.client_email !== 'string') throw new Error();
+    return { email: json.client_email, key: createPrivateKey(String(json.private_key)) };
+  } catch {
+    throw new Error(
+      'Invalid configuration:\nGOOGLE_SERVICE_ACCOUNT_KEY: not the JSON key of a service account, nor the path of one',
+    );
+  }
 }
 
 export type Config = {
@@ -90,6 +114,8 @@ export type Config = {
   backupKeep: number;
   /** Google OAuth credentials for Drive backups; null when not set up. */
   google: { clientId: string; clientSecret: string } | null;
+  /** Service account that reads the ebooks folder; null when not set up. */
+  ebooksAccount: ServiceAccount | null;
   /** Drive refresh token and folder ids. Kept out of the database so it never travels in a backup. */
   driveStateFile: string;
   /** WebAuthn relying-party id (hostname of PUBLIC_URL) and the origins passkeys may come from. */
@@ -142,6 +168,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       e.GOOGLE_OAUTH_CLIENT_ID && e.GOOGLE_OAUTH_CLIENT_SECRET
         ? { clientId: e.GOOGLE_OAUTH_CLIENT_ID, clientSecret: e.GOOGLE_OAUTH_CLIENT_SECRET }
         : null,
+    ebooksAccount: parseServiceAccount(e.GOOGLE_SERVICE_ACCOUNT_KEY),
     driveStateFile: path.join(dataDir, 'google-drive.json'),
     passkeys: {
       rpId: publicUrl.hostname,

@@ -168,22 +168,26 @@ function Import() {
   );
 }
 
-const created = (r: ImportReport) => Object.values(r.counts).reduce((n, c) => n + c.created, 0);
+/** Records the import writes: the new ones, and the ebooks that get their corrections back. */
+const created = (r: ImportReport) =>
+  Object.values(r.counts).reduce((n, c) => n + c.created + (c.updated ?? 0), 0);
 
 function ReportView({ report }: { report: ImportReport }) {
   const { t } = useI18n();
   const rows = IMPORT_ENTITIES.filter((e) => {
     const c = report.counts[e];
-    return c.created + c.duplicates + c.invalid > 0;
+    return c.created + (c.updated ?? 0) + c.duplicates + c.invalid > 0;
   });
+  const updates = rows.some((e) => report.counts[e].updated);
   return (
     <>
       {rows.length > 0 && (
         <table className="report">
           <thead>
             <tr>
-              <th />
+              <td />
               <th>{t('data.created')}</th>
+              {updates && <th>{t('data.updated')}</th>}
               <th>{t('data.duplicates')}</th>
               <th>{t('data.invalid')}</th>
             </tr>
@@ -193,6 +197,7 @@ function ReportView({ report }: { report: ImportReport }) {
               <tr key={e}>
                 <th scope="row">{t(`data.entity.${e}`)}</th>
                 <td>{report.counts[e].created}</td>
+                {updates && <td>{report.counts[e].updated ?? 0}</td>}
                 <td>{report.counts[e].duplicates}</td>
                 <td className={report.counts[e].invalid ? 'err' : undefined}>{report.counts[e].invalid}</td>
               </tr>

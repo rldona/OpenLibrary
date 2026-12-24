@@ -9,6 +9,7 @@ import io.github.rldona.openlibrary.data.LibraryPrefs
 import io.github.rldona.openlibrary.data.LockSettings
 import io.github.rldona.openlibrary.data.SessionStore
 import io.github.rldona.openlibrary.network.ApiClient
+import io.github.rldona.openlibrary.sync.CoverChanges
 import io.github.rldona.openlibrary.sync.CoverStore
 import io.github.rldona.openlibrary.sync.LocalWrites
 import io.github.rldona.openlibrary.sync.SyncRepository
@@ -33,6 +34,8 @@ class AppContainer(val app: Application) {
     }
     /** Every local change schedules a sync a few seconds later (several quick edits share one push). */
     val writes by lazy { LocalWrites(db, onQueued = { SyncWorker.soon(app) }) }
+    /** Looking for another cover for a book, and changing it. */
+    val coverChanges by lazy { CoverChanges(db, sessions, covers, writes, apiFor = { url, token -> api(url, token) }) }
     /** Work that must finish even if the screen that started it closes (e.g. books scanned in bulk). */
     val appScope =
         CoroutineScope(

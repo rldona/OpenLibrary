@@ -15,10 +15,21 @@ export const keys = {
   work: (id: string) => ['work', id] as const,
   wishlist: ['wishlist'] as const,
   stats: ['stats'] as const,
+  ebooks: ['ebooks'] as const,
+  /** Apart from `ebooks`, so asking for the list again does not ask for these. */
+  ebookSource: ['ebook-source'] as const,
+  ebookFolders: ['ebook-folders'] as const,
   lookup: (isbn13: string) => ['lookup', isbn13] as const,
 };
 
 export const useLocations = () => useQuery({ queryKey: keys.locations, queryFn: api.locations });
+/** The ebooks that are also a work of the library. */
+export const useDigital = (workId: string | null) =>
+  useQuery({
+    queryKey: [...keys.ebooks, 'work', workId],
+    queryFn: () => api.ebooks({ work: workId! }),
+    enabled: !!workId,
+  });
 export const useFacets = () => useQuery({ queryKey: keys.facets, queryFn: api.facets });
 export const useWishlist = () => useQuery({ queryKey: keys.wishlist, queryFn: api.wishlist });
 
@@ -50,6 +61,12 @@ export const acquireWish = (w: WishDTO, copyId: string) =>
 export const useWork = (id: string | null) =>
   useQuery({ queryKey: keys.work(id ?? ''), queryFn: () => api.work(id!), enabled: !!id });
 
+/** After any change in the ebooks: the statistics count them. */
+export function invalidateEbooks(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: keys.ebooks });
+  void qc.invalidateQueries({ queryKey: keys.stats });
+}
+
 /** After any catalog change: refresh the listing, facets and locations (counts). */
 export function invalidateCatalog(qc: QueryClient, work?: WorkDetail) {
   if (work) qc.setQueryData(keys.work(work.work.id), work);
@@ -58,6 +75,8 @@ export function invalidateCatalog(qc: QueryClient, work?: WorkDetail) {
   void qc.invalidateQueries({ queryKey: keys.locations });
   void qc.invalidateQueries({ queryKey: keys.wishlist });
   void qc.invalidateQueries({ queryKey: keys.stats });
+  // Which ebooks are also on paper depends on the titles, authors, ISBN and copies of the catalog.
+  void qc.invalidateQueries({ queryKey: keys.ebooks });
 }
 export const useInvalidate = () => {
   const qc = useQueryClient();
