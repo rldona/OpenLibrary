@@ -691,16 +691,10 @@ export class EbooksService {
         : [];
       return terms.every((t) => words.some((w) => w.startsWith(t)));
     });
-    const keys: Record<typeof q.sort, (b: EbookRow) => string> = {
-      title: (b) => b.sortTitle,
-      author: (b) => b.sortAuthor,
-      added: () => '',
-    };
-    const key = keys[q.sort];
     const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
     items.sort(
       (a, b) =>
-        cmp(key(a), key(b)) ||
+        (q.sort === 'author' ? cmp(a.sortAuthor, b.sortAuthor) : 0) ||
         (q.sort === 'added' ? cmp(b.addedAt, a.addedAt) : 0) ||
         cmp(a.sortTitle, b.sortTitle) ||
         cmp(a.id, b.id),
