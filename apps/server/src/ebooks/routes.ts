@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import {
   EbookDisconnectQuery,
+  EbookFacetsQuery,
+  EbookPatch,
   EbookQuery,
   EbookRemovalAnswer,
   EbookSourceInput,
@@ -16,9 +18,20 @@ export async function ebookRoutes(app: FastifyInstance, opts: { ebooks: EbooksSe
   app.addHook('preHandler', async (req) => void requireAuth(req));
 
   app.get('/ebooks', async (req) => ebooks.list(parse(EbookQuery, req.query, req.lang)));
-  app.get('/ebooks/facets', async () => ebooks.facets());
+  app.get('/ebooks/facets', async (req) =>
+    ebooks.facets(parse(EbookFacetsQuery, req.query, req.lang).hidden),
+  );
   app.get<{ Params: { id: string } }>('/ebooks/:id', async (req) =>
     ebooks.get(parse(Id, req.params.id, req.lang)),
+  );
+
+  /** Corrections and marks of the owner, or fields back to what the files say. */
+  app.patch<{ Params: { id: string } }>('/ebooks/:id', async (req) =>
+    ebooks.update(
+      parse(Id, req.params.id, req.lang),
+      parse(EbookPatch, req.body, req.lang),
+      req.session?.id ?? null,
+    ),
   );
 
   app.get('/ebooks/source', async (req) => ebooks.source(tr(req.lang)));

@@ -335,6 +335,7 @@ export const es: Record<keyof typeof en, string> = {
   'stats.fix.unplaced': 'sin colocar en una balda',
   'stats.fix.author': 'sin autor',
   'stats.fix.language': 'sin idioma',
+  'stats.fix.cover': 'sin portada',
   'stats.seeAll': 'Ver los {n}',
   'library.noAuthor': 'Sin autor',
   'library.noLanguage': 'Sin idioma',
@@ -376,4 +377,13 @@ export const es: Record<keyof typeof en, string> = {
   // Library reading filter.
   'library.readingFilter': 'Lectura',
   'library.anyReading': 'Todos los libros',
+
+  // Ebooks (Google Drive); the rest of their texts are the web's.
+  'ebooks.anyFormat': 'Todos los formatos',
+  'ebooks.noneTitle': 'Todavía no hay ebooks',
+  'ebooks.noneText':
+    'Elige tu carpeta de Google Drive en la web, en «Ebooks». La lista aparecerá aquí en la próxima sincronización.',
+  'ebooks.openFailed': 'Ninguna aplicación de este teléfono puede abrir el enlace',
+  'ebooks.openFormat': 'Abrir {format} en Drive',
+  'ebooks.fileDataPending': 'Los datos del archivo volverán en la próxima sincronización',
 };

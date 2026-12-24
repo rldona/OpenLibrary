@@ -6,10 +6,11 @@
  * latest seq is safe while writes keep happening: an entity changed again during paging simply
  * moves past the cursor and comes back in a later page.
  */
-import { eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { SyncOp, type Lang, type SyncOpResult, type SyncPushResponse } from '@openlibrary/contracts';
 import type {
   SyncCopy,
+  SyncEbook,
   SyncEdition,
   SyncEntity,
   SyncLocation,
@@ -29,6 +30,7 @@ import {
   appliedOps,
   changeLog,
   copies,
+  ebooks,
   editions,
   locations,
   quotes,
@@ -40,6 +42,7 @@ import { HttpError, parse } from '../errors.js';
 import { tr } from '../i18n.js';
 import type { Clock } from '../auth/service.js';
 import type { CatalogService } from '../catalog/service.js';
+import type { EbooksService } from '../ebooks/service.js';
 import { ConflictError, TABLES, type Tx } from '../catalog/changes.js';
 
 type WorkRow = typeof works.$inferSelect;
@@ -49,6 +52,7 @@ type LocationRow = typeof locations.$inferSelect;
 type ReadingRow = typeof readingSessions.$inferSelect;
 type WishRow = typeof wishlistItems.$inferSelect;
 type QuoteRow = typeof quotes.$inferSelect;
+type EbookRow = typeof ebooks.$inferSelect;
 
 const toWork = ({ sortTitle: _a, sortAuthor: _b, deletedAt: _c, ...w }: WorkRow): SyncWork => w;
 const toEdition = ({ deletedAt: _d, ...e }: EditionRow): SyncEdition => e;
@@ -57,6 +61,13 @@ const toLocation = ({ deletedAt: _d, ...l }: LocationRow): SyncLocation => l;
 const toReading = ({ deletedAt: _d, ...r }: ReadingRow): SyncReading => r;
 const toWish = ({ deletedAt: _d, ...w }: WishRow): SyncWish => w;
 const toQuote = ({ deletedAt: _d, ...q }: QuoteRow): SyncQuote => q;
+const toEbook = ({
+  sortTitle: _a,
+  sortAuthor: _b,
+  deletedAt: _c,
+  missingSince: _m,
+  ...b
+}: EbookRow): SyncEbook => b;
 
 const KEYS = {
   work: 'works',
@@ -66,6 +77,7 @@ const KEYS = {
   reading: 'readings',
   wish: 'wishes',
   quote: 'quotes',
+  ebook: 'ebooks',
 } as const;
 
 const resyncNeeded = (code: string, key: string) => new HttpError(409, code, key);
@@ -74,6 +86,7 @@ export class SyncService {
   constructor(
     private readonly db: Db,
     private readonly catalog: CatalogService,
+    private readonly ebooks: EbooksService,
     private readonly now: Clock = () => new Date(),
   ) {}
 
@@ -125,6 +138,13 @@ export class SyncService {
         .all()
         .map(toWish),
       quotes: tx.select().from(quotes).where(isNull(quotes.deletedAt)).orderBy(quotes.id).all().map(toQuote),
+      ebooks: tx
+        .select()
+        .from(ebooks)
+        .where(and(isNull(ebooks.deletedAt), isNull(ebooks.missingSince)))
+        .orderBy(ebooks.id)
+        .all()
+        .map(toEbook),
     }));
   }
 
@@ -157,6 +177,7 @@ export class SyncService {
         readings: [],
         wishes: [],
         quotes: [],
+        ebooks: [],
       };
       const deleted: SyncTombstone[] = [];
       for (const entity of Object.keys(KEYS) as SyncEntity[]) {
@@ -170,10 +191,13 @@ export class SyncService {
           ]),
         );
         for (const id of ids) {
-          const row = rows.get(id) as { version: number; deletedAt: string | null } | undefined;
+          const row = rows.get(id) as
+            { version: number; deletedAt: string | null; missingSince?: string | null } | undefined;
           if (!row) continue;
-          if (row.deletedAt) {
-            deleted.push({ entity, id, version: row.version, deletedAt: row.deletedAt });
+          // An ebook whose files are gone is hidden here for a while; a device just forgets it.
+          const deletedAt = row.deletedAt ?? row.missingSince;
+          if (deletedAt) {
+            deleted.push({ entity, id, version: row.version, deletedAt });
             continue;
           }
           // `row` comes from TABLES[entity], so each cast matches the branch it is in.
@@ -183,7 +207,8 @@ export class SyncService {
           else if (entity === 'location') records.locations.push(toLocation(row as LocationRow));
           else if (entity === 'reading') records.readings.push(toReading(row as ReadingRow));
           else if (entity === 'wish') records.wishes.push(toWish(row as WishRow));
-          else records.quotes.push(toQuote(row as QuoteRow));
+          else if (entity === 'quote') records.quotes.push(toQuote(row as QuoteRow));
+          else records.ebooks.push(toEbook(row as EbookRow));
         }
       }
 
@@ -290,6 +315,9 @@ export class SyncService {
         break;
       case 'quote.delete':
         c.deleteQuote(op.id, sid);
+        break;
+      case 'ebook.update':
+        this.ebooks.update(op.id, op.patch, sid);
         break;
     }
   }

@@ -3,30 +3,41 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@t
 import {
   EBOOK_KINDS,
   EBOOK_SORTS,
+  formatIsbn,
   type EbookDTO,
   type EbookQuery,
   type EbookSource,
 } from '@openlibrary/contracts/client';
-import { api, errorText } from '../api';
+import { api, coverUrl, errorText } from '../api';
+import { CoverButton } from '../components/coverViewer';
 import { SidePanel } from '../components/dialog';
 import { SelectMenu } from '../components/menu';
+import { Notes } from '../components/notes';
 import { useToast } from '../components/snackbar';
 import { BusyLabel, EmptyState, ErrorState, GridSkeleton, LoadingState } from '../components/states';
 import { Banner, Cover, Icon } from '../components/ui';
-import { fmtAgo, fmtBytes, fmtDate } from '../lib/format';
+import { fmtAgo, fmtBytes, fmtDate, langName } from '../lib/format';
 import { useListView } from '../lib/listView';
 import { useNavMode } from '../lib/media';
-import { keys } from '../lib/queries';
+import { invalidateEbooks, keys } from '../lib/queries';
 import { navigate, setParams, useLocation } from '../lib/router';
 import { useDocumentTitle } from '../lib/title';
 import { useI18n } from '../i18n';
+import { EbookCoverDialog, EbookForm, useEbookCover, useEbookMarks } from './EbookEdit';
 import { ConnectEbooks, EbookFolderDialog } from './EbookFolder';
 
 const PAGE = 60;
 const pick = <T extends string>(options: readonly T[], value: string | null) =>
   options.find((o) => o === value);
 const set = (patch: Record<string, string | undefined>) => setParams(patch, { replace: true });
-const clear = () => set({ q: undefined, kind: undefined, author: undefined });
+const NO_FILTERS = {
+  q: undefined,
+  kind: undefined,
+  author: undefined,
+  favorite: undefined,
+  hidden: undefined,
+};
+const clear = () => set(NO_FILTERS);
 
 /** On phones the bottom bar has no room for Ebooks: the Library is "Paper" and "Digital". */
 export function PaperOrDigital({ digital }: { digital: boolean }) {
@@ -62,7 +73,7 @@ export function Ebooks() {
   const source = useQuery({
     queryKey: keys.ebookSource,
     queryFn: api.ebookSource,
-    refetchInterval: (q) => (q.state.data?.scanning ? 1500 : 60_000),
+    refetchInterval: (q) => (q.state.data?.scanning ? 1500 : q.state.data?.unread ? 5000 : 60_000),
   });
   const s = source.data;
 
@@ -87,21 +98,21 @@ export function Ebooks() {
   }, [s, qc]);
 
   // A look that ended, or a change in what is shown, asks for the list again.
-  const version = s && `${s.lastScanAt} ${s.total}`;
+  const version = s && `${s.lastScanAt} ${s.total} ${s.unread}`;
   const shown = useRef(version);
   useEffect(() => {
-    if (shown.current !== undefined && shown.current !== version)
-      void qc.invalidateQueries({ queryKey: keys.ebooks });
+    if (shown.current !== undefined && shown.current !== version) invalidateEbooks(qc);
     shown.current = version;
   }, [version, qc]);
 
   const summary = !s
     ? t('common.loading')
     : [
-        t(s.total === 1 ? 'ebooks.count.one' : 'ebooks.count.other', { n: s.total }),
+        t(s.total - s.hidden === 1 ? 'ebooks.count.one' : 'ebooks.count.other', { n: s.total - s.hidden }),
         s.scanning
           ? t('ebooks.scanning')
           : s.lastScanAt && t('ebooks.updated', { when: fmtAgo(s.lastScanAt) }),
+        !s.scanning && s.unread > 0 && t('ebooks.unread', { n: s.unread }),
       ]
         .filter(Boolean)
         .join(' · ');
@@ -192,9 +203,12 @@ function EbookList({ empty }: { empty: boolean }) {
     q: params.get('q') ?? undefined,
     kind: pick(EBOOK_KINDS, params.get('kind')),
     author: params.get('author') ?? undefined,
+    favorite: params.get('favorite') === 'true' || undefined,
+    hidden: params.get('hidden') === 'true' || undefined,
     sort: pick(EBOOK_SORTS, params.get('sort')) ?? 'title',
   };
-  const filtered = !!(q.q || q.kind || q.author);
+  const filtered = !!(q.q || q.kind || q.author || q.favorite || q.hidden);
+  const mark = useEbookMarks();
   const list = useInfiniteQuery({
     queryKey: [...keys.ebooks, q],
     queryFn: ({ pageParam }) => api.ebooks({ ...q, limit: PAGE, offset: pageParam }),
@@ -205,7 +219,11 @@ function EbookList({ empty }: { empty: boolean }) {
     },
     placeholderData: keepPreviousData,
   });
-  const facets = useQuery({ queryKey: [...keys.ebooks, 'facets'], queryFn: api.ebookFacets });
+  const facets = useQuery({
+    queryKey: [...keys.ebooks, 'facets', !!q.hidden],
+    queryFn: () => api.ebookFacets(!!q.hidden),
+    placeholderData: keepPreviousData,
+  });
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const total = list.data?.pages[0]?.total ?? 0;
   const stale = list.isPlaceholderData;
@@ -215,6 +233,17 @@ function EbookList({ empty }: { empty: boolean }) {
   return (
     <>
       <div className="filters" role="group" aria-label={t('library.filters')}>
+        {facets.data && (facets.data.favorites > 0 || q.favorite) && (
+          <button
+            type="button"
+            className={`chip-btn ${q.favorite ? 'on' : ''}`}
+            aria-pressed={!!q.favorite}
+            onClick={() => set({ favorite: q.favorite ? undefined : 'true' })}
+          >
+            <Icon name={q.favorite ? 'check' : 'heart'} size={16} />
+            {t('nav.favorites')} <span className="muted">{facets.data.favorites}</span>
+          </button>
+        )}
         {facets.data &&
           facets.data.kinds.length > 1 &&
           facets.data.kinds.map(({ kind, count }) => (
@@ -243,6 +272,18 @@ function EbookList({ empty }: { empty: boolean }) {
             ? t('library.filterValue', { name: t('ebooks.author'), value: q.author })
             : t('ebooks.author')}
         </SelectMenu>
+        {facets.data && (facets.data.hidden > 0 || q.hidden) && (
+          <button
+            type="button"
+            className={`chip-btn ${q.hidden ? 'on' : ''}`}
+            aria-pressed={!!q.hidden}
+            // Another list, with its own kinds and authors.
+            onClick={() => set({ ...NO_FILTERS, hidden: q.hidden ? undefined : 'true' })}
+          >
+            {q.hidden && <Icon name="check" size={16} />}
+            {t('ebooks.hidden')} <span className="muted">{facets.data.hidden}</span>
+          </button>
+        )}
         {q.q && (
           <button
             type="button"
@@ -309,14 +350,32 @@ function EbookList({ empty }: { empty: boolean }) {
       {view === 'grid' ? (
         <div className={`grid ${stale ? 'stale' : ''}`} aria-busy={stale}>
           {items.map((b) => (
-            <button key={b.id} type="button" className="card" onClick={() => setParams({ ebook: b.id })}>
-              <Cover title={b.title} authors={b.authors} seed={b.id} decorative />
-              <span>
+            <div key={b.id} className="card">
+              <div className="cover-wrap">
+                <button
+                  type="button"
+                  className="cover-open"
+                  // The text below opens it too: once is enough for the keyboard and screen readers.
+                  tabIndex={-1}
+                  aria-hidden
+                  onClick={() => setParams({ ebook: b.id })}
+                >
+                  <Cover
+                    assetId={b.coverAssetId}
+                    title={b.title}
+                    authors={b.authors}
+                    seed={b.id}
+                    decorative
+                  />
+                </button>
+                <FavoriteButton book={b} onToggle={() => mark.favorite(b)} />
+              </div>
+              <button type="button" className="card-text" onClick={() => setParams({ ebook: b.id })}>
                 <span className="t">{b.title}</span>
                 <span className="a">{b.authors.join(', ') || ' '}</span>
                 <Formats book={b} />
-              </span>
-            </button>
+              </button>
+            </div>
           ))}
         </div>
       ) : (
@@ -334,9 +393,12 @@ function EbookList({ empty }: { empty: boolean }) {
                 // The title is the row's control; the rest of the row does the same for the mouse.
                 <tr key={b.id} onClick={() => setParams({ ebook: b.id })}>
                   <td>
-                    <button type="button" className="linklike">
-                      <b>{b.title}</b>
-                    </button>
+                    <div className="title-line">
+                      <button type="button" className="linklike">
+                        <b>{b.title}</b>
+                      </button>
+                      <FavoriteButton book={b} inline onToggle={() => mark.favorite(b)} />
+                    </div>
                     <div className="authors">{b.authors.join(', ')}</div>
                   </td>
                   <td>
@@ -366,7 +428,34 @@ function EbookList({ empty }: { empty: boolean }) {
   );
 }
 
+function FavoriteButton({
+  book,
+  inline,
+  onToggle,
+}: {
+  book: EbookDTO;
+  inline?: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      className={`favorite ${inline ? 'inline' : ''} ${book.favorite ? 'on' : ''}`}
+      aria-pressed={book.favorite}
+      aria-label={t(book.favorite ? 'favorites.remove' : 'favorites.add')}
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
+    >
+      <Icon name="heart" size={inline ? 15 : 16} />
+    </button>
+  );
+}
+
 function Formats({ book }: { book: EbookDTO }) {
+  const { t } = useI18n();
   return (
     <span className="formats">
       {book.formats.map((f) => (
@@ -374,6 +463,7 @@ function Formats({ book }: { book: EbookDTO }) {
           {f.format.toUpperCase()}
         </span>
       ))}
+      {book.paper && <span className="badge paper">{t('ebooks.paper')}</span>}
     </span>
   );
 }
@@ -391,7 +481,18 @@ function EbookPanel() {
   const b = id ? book.data : undefined;
   const titleId = useId();
   useDocumentTitle(b?.title, 1);
+  const [dialog, setDialog] = useState<'edit' | 'cover' | null>(null);
+  // Going back with a dialog open closes the book too: it must not reopen with the next one.
+  useEffect(() => setDialog(null), [id]);
+  const cover = useEbookCover(b);
+  const mark = useEbookMarks();
   const close = () => setParams({ ebook: undefined });
+  const about: [string, string | number | null | undefined][] = [
+    [t('book.publisher'), b?.publisher],
+    [t('book.year'), b?.publishedYear],
+    [t('book.language'), b?.language && langName(b.language)],
+    ['ISBN', b?.isbn13 && formatIsbn(b.isbn13)],
+  ];
 
   return (
     <SidePanel open={!!id} onClose={close} label={t('ebooks.panel')} labelledBy={b ? titleId : undefined}>
@@ -410,9 +511,20 @@ function EbookPanel() {
       {b && (
         <>
           <div className="dh">
-            <Cover title={b.title} authors={b.authors} seed={b.id} decorative />
+            <CoverButton key={b.id} src={b.coverAssetId && coverUrl(b.coverAssetId, 'full')} title={b.title}>
+              <Cover
+                key={b.coverAssetId}
+                assetId={b.coverAssetId}
+                title={b.title}
+                authors={b.authors}
+                seed={b.id}
+                sizes="150px"
+                decorative
+              />
+            </CoverButton>
             <div className="grow">
               <h2 id={titleId}>{b.title}</h2>
+              {b.subtitle && <div className="subt">{b.subtitle}</div>}
               <div className="authors">
                 {b.authors.length
                   ? b.authors.map((a, i) => (
@@ -421,15 +533,46 @@ function EbookPanel() {
                         <button
                           type="button"
                           className="linklike"
-                          onClick={() =>
-                            setParams({ ebook: undefined, q: undefined, kind: undefined, author: a })
-                          }
+                          onClick={() => setParams({ ...NO_FILTERS, ebook: undefined, author: a })}
                         >
                           {a}
                         </button>
                       </span>
                     ))
                   : t('book.unknownAuthor')}
+              </div>
+              {b.series && (
+                <div className="muted small">
+                  {t('drawer.series', {
+                    series: b.seriesIndex === null ? b.series : `${b.series} · ${b.seriesIndex}`,
+                  })}
+                </div>
+              )}
+              <div className="actions tight">
+                <button
+                  className={`btn sm ${b.favorite ? 'primary' : ''}`}
+                  aria-pressed={b.favorite}
+                  onClick={() => void mark.favorite(b)}
+                >
+                  <Icon name="heart" size={15} /> {t(b.favorite ? 'favorites.remove' : 'favorites.add')}
+                </button>
+                <button className="btn sm" onClick={() => setDialog('edit')}>
+                  <Icon name="edit" size={15} /> {t('drawer.editBook')}
+                </button>
+                <button className="btn sm" onClick={() => setDialog('cover')}>
+                  <Icon name="image" size={15} /> {t('covers.change')}
+                </button>
+                {b.ownerFields.includes('coverAssetId') && (
+                  <button className="btn sm ghost" onClick={() => void cover.useFile()}>
+                    {t('ebooks.useFileCover')}
+                  </button>
+                )}
+                <button
+                  className="btn sm ghost"
+                  onClick={() => void mark.hidden(b).then((ok) => ok && !b.hidden && close())}
+                >
+                  {t(b.hidden ? 'ebooks.show' : 'ebooks.hide')}
+                </button>
               </div>
             </div>
             <button className="icon-btn x" onClick={close} aria-label={t('common.close')}>
@@ -455,10 +598,34 @@ function EbookPanel() {
                   )}
                 </li>
               ))}
+              {b.paper && (
+                <li>
+                  <span>
+                    <b>{t('ebooks.alsoPaper')}</b>{' '}
+                    <span className="muted small">{t('ebooks.inLibrary')}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => navigate(`/?book=${encodeURIComponent(b.paper!)}`)}
+                  >
+                    {t('ebooks.seePaper')}
+                  </button>
+                </li>
+              )}
             </ul>
           </section>
           <section className="sec">
             <dl className="kv">
+              {about.map(
+                ([label, value]) =>
+                  value && (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ),
+              )}
               {b.folderPath && (
                 <div>
                   <dt>{t('ebooks.folder')}</dt>
@@ -470,7 +637,16 @@ function EbookPanel() {
                 <dd>{fmtDate(b.addedAt)}</dd>
               </div>
             </dl>
+            <Notes
+              key={b.id}
+              label={t('ebooks.notes')}
+              empty={t('ebooks.noNotes')}
+              value={b.notes}
+              onSave={(n) => mark.notes(b, n)}
+            />
           </section>
+          {dialog === 'edit' && <EbookForm key={b.id} book={b} onClose={() => setDialog(null)} />}
+          {dialog === 'cover' && <EbookCoverDialog key={b.id} book={b} onClose={() => setDialog(null)} />}
         </>
       )}
     </SidePanel>

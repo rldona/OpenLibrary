@@ -11,6 +11,7 @@ import { uuidv7 } from '@openlibrary/contracts';
 import { getMeta, openDb } from '../src/db/client.js';
 import { CatalogService } from '../src/catalog/service.js';
 import { SyncService } from '../src/sync/service.js';
+import type { EbooksService } from '../src/ebooks/service.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ol-test-'));
 const cli = (dataDir: string, ...args: string[]) =>
@@ -131,7 +132,7 @@ describe('migration 0008: delete discarded wishes', () => {
     );
 
     // A device whose cursor predates the migration receives the tombstones.
-    const sync = new SyncService(again, new CatalogService(again));
+    const sync = new SyncService(again, new CatalogService(again), null as unknown as EbooksService);
     const page = sync.pull({ since: 0, epoch: getMeta(again, 'epoch')!, limit: 500 });
     expect(page.deleted.map((d) => d.id).sort()).toEqual([ids.discarded, ids.discarded2].sort());
     expect(page.deleted.every((d) => d.entity === 'wish')).toBe(true);

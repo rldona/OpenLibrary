@@ -120,7 +120,6 @@ export async function buildApp(deps: {
     withGoogleBooksKey(deps.fetch ?? fetch, config.googleBooksKey),
     deps.now,
   );
-  const sync = new SyncService(db, catalog, deps.now);
 
   const app = Fastify({
     trustProxy: fastifyTrustProxy(config.trustProxy),
@@ -145,11 +144,12 @@ export async function buildApp(deps: {
   app.decorate('drive', drive);
   app.addHook('onClose', async () => drive.stopScheduler());
 
-  const ebooks = new EbooksService(db, config.ebooksAccount, deps.fetch, deps.now, {
+  const ebooks = new EbooksService(db, assets, config.ebooksAccount, deps.fetch, deps.now, {
     info: (o, m) => app.log.info(o, m),
     warn: (o, m) => app.log.warn(o, m),
   });
   app.decorate('ebooks', ebooks);
+  const sync = new SyncService(db, catalog, ebooks, deps.now);
   app.addHook('onClose', async () => ebooks.stop());
 
   app.decorateRequest('lang', 'en');
@@ -244,7 +244,7 @@ export async function buildApp(deps: {
       await api.register(ebookRoutes, { ebooks });
       await api.register(portabilityRoutes, {
         exporter: new ExportService(db, assets, config.version, deps.now),
-        importer: new ImportService(db, catalog, assets, deps.now),
+        importer: new ImportService(db, catalog, assets, ebooks, deps.now),
         dataDir: config.dataDir,
         weeklyBackup: config.backupSchedule === 'weekly',
         now: deps.now ?? (() => new Date()),

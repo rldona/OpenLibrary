@@ -23,12 +23,14 @@ enum class LibrarySort(val key: String) {
 class LibraryPrefs(private val context: Context) {
     private val recentKey = stringPreferencesKey("library_recent_searches")
     private val sortKey = stringPreferencesKey("library_sort")
+    private val ebookSortKey = stringPreferencesKey("ebooks_sort")
     private val lastLocationKey = stringPreferencesKey("last_location")
 
     val recentSearches: Flow<List<String>> =
         context.prefs.data.map { p -> p[recentKey]?.split('\n')?.filter { it.isNotBlank() }.orEmpty() }
 
     val sort: Flow<LibrarySort> = context.prefs.data.map { LibrarySort.of(it[sortKey]) }
+    val ebookSort: Flow<LibrarySort> = context.prefs.data.map { LibrarySort.of(it[ebookSortKey]) }
 
     /** Where the last book was put: proposed for the next one ([setLastLocation]). It may have been deleted since. */
     val lastLocation: Flow<String?> = context.prefs.data.map { it[lastLocationKey] }
@@ -57,6 +59,10 @@ class LibraryPrefs(private val context: Context) {
 
     suspend fun setSort(sort: LibrarySort) {
         context.prefs.edit { it[sortKey] = sort.key }
+    }
+
+    suspend fun setEbookSort(sort: LibrarySort) {
+        context.prefs.edit { it[ebookSortKey] = sort.key }
     }
 }
 

@@ -5,7 +5,8 @@
  */
 import { sql } from 'drizzle-orm';
 import { check, index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { EBOOK_KINDS, type EbookFormat } from '@openlibrary/contracts';
+import { EBOOK_KINDS, SYNC_ENTITIES, type EbookField, type EbookFormat } from '@openlibrary/contracts';
+import type { FileData } from '../ebooks/epub.js';
 
 /** System key/value pairs: data epoch, copy code sequence… */
 export const meta = sqliteTable('meta', {
@@ -259,7 +260,7 @@ export const changeLog = sqliteTable(
   {
     seq: integer('seq').primaryKey({ autoIncrement: true }),
     entity: text('entity', {
-      enum: ['work', 'edition', 'copy', 'location', 'reading', 'wish', 'quote'],
+      enum: SYNC_ENTITIES,
     }).notNull(),
     entityId: text('entity_id').notNull(),
     op: text('op', { enum: ['create', 'update', 'delete'] }).notNull(),
@@ -292,7 +293,6 @@ export const lookupCache = sqliteTable('lookup_cache', {
 
 /**
  * Electronic books, one per title: what the owner's Drive folder holds (docs/02-ebooks-design.md).
- * Not in the change log yet: that comes with the Android app.
  */
 export const ebooks = sqliteTable(
   'ebooks',
@@ -302,6 +302,23 @@ export const ebooks = sqliteTable(
     sortTitle: text('sort_title').notNull(),
     authors: text('authors', { mode: 'json' }).$type<string[]>().notNull(),
     sortAuthor: text('sort_author').notNull(),
+    subtitle: text('subtitle'),
+    series: text('series'),
+    seriesIndex: real('series_index'),
+    language: text('language'),
+    publisher: text('publisher'),
+    publishedYear: integer('published_year'),
+    isbn13: text('isbn13'),
+    coverAssetId: text('cover_asset_id').references(() => assets.id),
+    /** Fields the owner corrected: the files do not change them. */
+    ownerFields: text('owner_fields', { mode: 'json' })
+      .$type<EbookField[]>()
+      .notNull()
+      .default(sql`'[]'`),
+    /** The owner's marks: the files know nothing of them. */
+    favorite: integer('favorite', { mode: 'boolean' }).notNull().default(false),
+    hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
+    notes: text('notes').notNull().default(''),
     /** Derived from the book's files. */
     formats: text('formats', { mode: 'json' }).$type<EbookFormat[]>().notNull(),
     folderPath: text('folder_path').notNull(),
@@ -331,6 +348,13 @@ export const ebookFiles = sqliteTable(
     link: text('link'),
     createdTime: text('created_time').notNull(),
     modifiedTime: text('modified_time').notNull(),
+    /** Whether its data and cover were read; `failed` files are not tried again until they change. */
+    readState: text('read_state', { enum: ['pending', 'done', 'failed'] })
+      .notNull()
+      .default('pending'),
+    /** What the file says about itself. */
+    data: text('data', { mode: 'json' }).$type<FileData>(),
+    coverAssetId: text('cover_asset_id').references(() => assets.id),
     /** First complete scan that did not find it. */
     absentSince: text('absent_since'),
     /** A later scan did not find it either: it no longer counts for its book. */

@@ -62,7 +62,7 @@ export async function assetAndLookupRoutes(
     async (req) => lookup.search(parse(MetadataSearchParams, req.query, req.lang)),
   );
 
-  /** Other covers for a book, to compare with the one it has (web). Logged at warn level, as above. */
+  /** Other covers for a book, to compare with the one it has. Logged at warn level, as above. */
   app.get('/lookup/covers', { logLevel: 'warn' }, async (req) =>
     lookup.searchCovers(parse(CoverSearchParams, req.query, req.lang), req.lang),
   );

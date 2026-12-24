@@ -7,7 +7,7 @@ import { Modal } from '../components/dialog';
 import { useToast } from '../components/snackbar';
 import { BusyLabel } from '../components/states';
 import { Banner, Icon } from '../components/ui';
-import { keys } from '../lib/queries';
+import { invalidateEbooks, keys } from '../lib/queries';
 import { useI18n } from '../i18n';
 
 /** Three steps: copy the address, share the folder with it, choose the folder. */
@@ -123,7 +123,7 @@ export function EbookFolderDialog({ source, onClose }: { source: EbookSource; on
     setBusy(true);
     try {
       qc.setQueryData(keys.ebookSource, await api.disconnectEbooks(list));
-      void qc.invalidateQueries({ queryKey: keys.ebooks });
+      invalidateEbooks(qc);
       toast(t('ebooks.disconnected'));
       onClose();
     } catch (e) {
