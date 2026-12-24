@@ -28,7 +28,7 @@ Requirements: Node 24.
 ```bash
 npm install
 npm run cli -w @openlibrary/server -- set-password   # creates the password in ./apps/server/.data
-npm run cli -w @openlibrary/server -- demo-data en   # optional: sample locations and 12 books (en|es)
+npm run cli -w @openlibrary/server -- demo-data en   # optional: sample locations, 12 books and 12 ebooks (en|es)
 npm run dev:server                                   # API on http://localhost:8080
 npm run dev:web                                      # web on http://localhost:5173 (proxies /api to the server)
 ```
