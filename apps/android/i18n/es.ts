@@ -335,6 +335,7 @@ export const es: Record<keyof typeof en, string> = {
   'stats.fix.unplaced': 'sin colocar en una balda',
   'stats.fix.author': 'sin autor',
   'stats.fix.language': 'sin idioma',
+  'stats.fix.cover': 'sin portada',
   'stats.seeAll': 'Ver los {n}',
   'library.noAuthor': 'Sin autor',
   'library.noLanguage': 'Sin idioma',

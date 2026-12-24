@@ -337,6 +337,7 @@ export const en = {
   'stats.fix.unplaced': 'not placed on a shelf',
   'stats.fix.author': 'without an author',
   'stats.fix.language': 'without a language',
+  'stats.fix.cover': 'without a cover',
   'stats.seeAll': 'See all {n}',
   'library.noAuthor': 'Without author',
   'library.noLanguage': 'Without language',

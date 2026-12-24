@@ -726,6 +726,7 @@
     <string name="stats_copies">Copies</string>
     <string name="stats_editions">Editions</string>
     <string name="stats_fix_author">without an author</string>
+    <string name="stats_fix_cover">without a cover</string>
     <string name="stats_fix_language">without a language</string>
     <string name="stats_fix_unplaced">not placed on a shelf</string>
     <string name="stats_languages">Languages</string>

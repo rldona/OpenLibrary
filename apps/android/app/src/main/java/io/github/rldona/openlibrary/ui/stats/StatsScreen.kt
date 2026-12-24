@@ -73,18 +73,19 @@ class StatsViewModel(c: AppContainer) : ViewModel() {
             .mapLatest { computeStats(c.db) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Books to fix: without a place, an author or a language (each row links to its list). */
+    /** Books to fix: without a place, an author, a language or a cover (each row links to its list). */
     val fix =
         combine(c.db.catalog().library(ftsQuery(""), true, emptyList()), c.db.catalog().unplacedCopies()) { rows, unplaced ->
             Fix(
                 unplaced = unplaced.distinctBy { it.editionId }.size,
                 author = rows.count { it.authors.isEmpty() },
                 language = rows.count { it.language.isNullOrBlank() },
+                cover = rows.count { it.coverAssetId == null },
             )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Fix(0, 0, 0))
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Fix(0, 0, 0, 0))
 }
 
-data class Fix(val unplaced: Int, val author: Int, val language: Int)
+data class Fix(val unplaced: Int, val author: Int, val language: Int, val cover: Int)
 
 @Composable
 fun StatsScreen(vm: StatsViewModel, onFix: (what: String) -> Unit = {}) {
@@ -163,6 +164,7 @@ private fun Figures(s: Stats, fix: Fix, onFix: (String) -> Unit) {
         Triple(fix.unplaced, R.string.stats_fix_unplaced, "unplaced").takeIf { fix.unplaced > 0 },
         Triple(fix.author, R.string.stats_fix_author, "author").takeIf { fix.author > 0 },
         Triple(fix.language, R.string.stats_fix_language, "language").takeIf { fix.language > 0 },
+        Triple(fix.cover, R.string.stats_fix_cover, "cover").takeIf { fix.cover > 0 },
     )
     if (rows.isNotEmpty()) {
         Card(stringResource(R.string.stats_toFix)) {

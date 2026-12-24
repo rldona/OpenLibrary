@@ -94,6 +94,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import io.github.rldona.openlibrary.core.CoverBook
 import io.github.rldona.openlibrary.network.ApiJson
 import io.github.rldona.openlibrary.network.MetadataCandidate
 import io.github.rldona.openlibrary.sync.SyncStatus
@@ -109,9 +110,14 @@ import io.github.rldona.openlibrary.ui.capture.ScanScreen
 import io.github.rldona.openlibrary.ui.capture.ScanViewModel
 import io.github.rldona.openlibrary.ui.book.AddBookScreen
 import io.github.rldona.openlibrary.ui.book.AddWay
+import io.github.rldona.openlibrary.ui.cover.ChangeCoverScreen
+import io.github.rldona.openlibrary.ui.cover.ChangeCoverViewModel
 import io.github.rldona.openlibrary.ui.cover.CoverViewModel
 import io.github.rldona.openlibrary.ui.cover.CoverViewerScreen
+import io.github.rldona.openlibrary.ui.cover.CoversScreen
+import io.github.rldona.openlibrary.ui.cover.CoversViewModel
 import io.github.rldona.openlibrary.ui.components.AppSnackbar
+import io.github.rldona.openlibrary.ui.components.splitChips
 import io.github.rldona.openlibrary.ui.components.LocalSnackbar
 import io.github.rldona.openlibrary.ui.review.ReviewScreen
 import io.github.rldona.openlibrary.ui.review.ReviewViewModel
@@ -154,6 +160,20 @@ import androidx.compose.runtime.getValue
 @Serializable object ReviewRoute
 /** The books without a place, to place them in one go. */
 @Serializable object UnplacedRoute
+/** Books by the state of their cover, to look for another one. */
+@Serializable object CoversRoute
+/**
+ * Another cover for an edition of the library or, without [editionId], for the book being typed in the form
+ * that opened it ([authors] joined with "; "): the form gets the choice back.
+ */
+@Serializable data class ChangeCoverRoute(
+    val editionId: String? = null,
+    val title: String? = null,
+    val authors: String? = null,
+    val isbn13: String? = null,
+    val language: String? = null,
+    val coverId: String? = null,
+)
 /** The camera to add books: "code" (barcodes, one or many) or "cover" (identify a cover). */
 @Serializable data class ScanRoute(val mode: String = "code")
 
@@ -368,6 +388,7 @@ private fun App(c: AppContainer, connected: Boolean) {
                                 onBack = { nav.popBackStack() },
                                 onEdit = { workId, editionId -> nav.navigate(EditBookRoute(workId, editionId)) },
                                 onCover = { id, title -> nav.navigate(CoverRoute(id, title)) },
+                                onChangeCover = { id -> nav.navigate(ChangeCoverRoute(id)) },
                                 onSubject = { subject -> nav.libraryRoot(search = subject) },
                             )
                         }
@@ -383,7 +404,11 @@ private fun App(c: AppContainer, connected: Boolean) {
                         screen<StatsRoute>(topBar = true) {
                             val vm = viewModel<StatsViewModel>(factory = viewModelFactory { initializer { StatsViewModel(c) } })
                             StatsScreen(vm) { what ->
-                                if (what == "unplaced") nav.navigate(UnplacedRoute) else nav.navigate(LibraryRoute(missing = what))
+                                when (what) {
+                                    "unplaced" -> nav.navigate(UnplacedRoute)
+                                    "cover" -> nav.navigate(CoversRoute)
+                                    else -> nav.navigate(LibraryRoute(missing = what))
+                                }
                             }
                         }
                         screen<WishlistRoute>(topBar = true) { e ->
@@ -433,6 +458,43 @@ private fun App(c: AppContainer, connected: Boolean) {
                             val vm = viewModel<CoverViewModel>(factory = viewModelFactory { initializer { CoverViewModel(c, route.assetId) } })
                             CoverViewerScreen(vm, route.title) { nav.popBackStack() }
                         }
+                        screen<CoversRoute>(topBar = true) {
+                            val vm = viewModel<CoversViewModel>(factory = viewModelFactory { initializer { CoversViewModel(c) } })
+                            CoversScreen(vm, onChoose = { nav.navigate(ChangeCoverRoute(it)) }, onBack = { nav.popBackStack() })
+                        }
+                        screen<ChangeCoverRoute>(topBar = true) { e ->
+                            val route = e.toRoute<ChangeCoverRoute>()
+                            val vm = viewModel<ChangeCoverViewModel>(
+                                factory = viewModelFactory {
+                                    initializer {
+                                        val form = CoverBook(route.title.orEmpty(), splitChips(route.authors.orEmpty()), route.isbn13, route.language)
+                                        ChangeCoverViewModel(c, route.editionId, form.takeIf { route.editionId == null }, route.coverId)
+                                    }
+                                },
+                            )
+                            val changed = stringResource(R.string.covers_changed)
+                            // Saving takes a moment: the user may have gone back already, and must not go back twice.
+                            val leave = { if (nav.currentBackStackEntry?.id == e.id) nav.popBackStack() }
+                            ChangeCoverScreen(
+                                vm,
+                                onUse = {
+                                    vm.use(
+                                        onForm = { id, source ->
+                                            nav.previousBackStackEntry?.savedStateHandle?.let { h ->
+                                                h["coverSource"] = source
+                                                h["cover"] = id
+                                            }
+                                            leave()
+                                        },
+                                        onChanged = { change ->
+                                            leave()
+                                            if (change != null) snackbar.showUndo(changed, onUndo = { vm.undo(change) }, onDismiss = {})
+                                        },
+                                    )
+                                },
+                                onBack = { leave() },
+                            )
+                        }
                         screen<ScanRoute>(fullScreen = true) { e ->
                             val route = e.toRoute<ScanRoute>()
                             val vm = viewModel<ScanViewModel>(factory = viewModelFactory { initializer { ScanViewModel(c) } })
@@ -471,7 +533,7 @@ private fun App(c: AppContainer, connected: Boolean) {
                             val vm = viewModel<SettingsViewModel>(
                                 factory = viewModelFactory { initializer { SettingsViewModel(c) { nav.navigate(SetupRoute) { popUpTo(0) } } } },
                             )
-                            SettingsScreen(vm, now, context) { nav.navigate(ReviewRoute) }
+                            SettingsScreen(vm, now, context, onCovers = { nav.navigate(CoversRoute) }) { nav.navigate(ReviewRoute) }
                         }
                     }
                 }
@@ -581,6 +643,17 @@ private fun BookForm(
             state["photo"] = null
         }
     }
+    val cover by state.getStateFlow<String?>("cover", null).collectAsStateWithLifecycle()
+    LaunchedEffect(cover) {
+        cover?.let {
+            vm.chooseCover(it, state["coverSource"])
+            state["cover"] = null
+        }
+    }
+    val findCover = {
+        val book = vm.coverBook
+        nav.navigate(ChangeCoverRoute(null, book.title, book.authors.joinToString("; "), book.isbn13, book.language, vm.coverId))
+    }
     LaunchedEffect(identified) {
         identified?.let {
             vm.applyCandidate(it)
@@ -593,6 +666,7 @@ private fun BookForm(
             onScanIsbn = { nav.navigate(CaptureRoute("isbn", tabs = false)) },
             onPhoto = { nav.navigate(CaptureRoute("cover", tabs = false)) },
             onGallery = { nav.navigate(CaptureRoute("cover", tabs = false, gallery = true)) },
+            onFindCover = findCover,
             onOpenWork = { workId -> nav.navigate(DetailRoute(workId)) },
             onSaved = onSaved,
             onWishAdded = onWishAdded,
@@ -605,6 +679,7 @@ private fun BookForm(
         onScan = { nav.navigate(CaptureRoute("isbn", tabs = false)) },
         onPhoto = { nav.navigate(CaptureRoute("cover", tabs = false)) },
         onGallery = { nav.navigate(CaptureRoute("cover", tabs = false, gallery = true)) },
+        onFindCover = findCover,
         onOpenWork = { workId -> nav.navigate(DetailRoute(workId)) },
         onSaved = onSaved,
         onClose = { nav.popBackStack() },
