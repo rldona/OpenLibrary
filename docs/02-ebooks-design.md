@@ -148,7 +148,7 @@ EbookFile  (server only, not synced)
 
 ## 8. Web
 
-- **Ebooks** in the menu and the rail, under Library. The phone's bottom bar is already full (six entries), so there it is a **Paper | Digital** switch at the top of the Library.
+- **Ebooks** in the menu and the rail, under Library. The phone's bottom bar is already full (six entries), so there it is a **Paper | Digital** switch at the top of the Library, under the search.
 - Same tools as the Library: covers/table, search, sort, chips for kind, author and favorites. Each cover carries its format (`EPUB`, `PDF`, `Audio`).
 - Side panel: cover, title, authors, series, one **Open in Drive** button per format with its size, folder, notes, "Also on paper", edit, change cover, hide. An audiobook with several files opens its folder.
 - Header: "312 books · updated 5 min ago" and Refresh.
@@ -156,7 +156,7 @@ EbookFile  (server only, not synced)
 
 ## 9. Android
 
-- The **Paper | Digital** switch at the top of the Library tab; the five tabs stay.
+- The **Paper | Digital** switch at the top of the Library tab, under the search bar; the five tabs stay.
 - List, search and details work offline from Room. "Open in Drive" launches the link, so the Drive app opens when it is installed.
 - Editing, favorite and hide go through the outbox (`ebook.update`).
 - `SYNC_FORMAT` goes from 4 to 5 and Room gets a migration. Older apps already skip entity types they do not know. The server is deployed before the APK.
@@ -289,7 +289,7 @@ Server: ebooks are in the change log, `/sync/snapshot`, `/sync/pull` and `openap
 
 **Android**
 
-- "Paper | Digital" is always at the top of the Library tab, except in a location's books or a "to fix" list. Without ebooks, the digital side says that the folder is chosen on the web.
+- "Paper | Digital" is always under the search bar of the Library tab, except in a location's books or a "to fix" list. Without ebooks, the digital side says that the folder is chosen on the web.
 - Search, format, author, order (remembered apart from the library's) and covers/list, all from Room. An author in the details opens their ebooks.
 - The form sends only the fields that changed, because each one sent becomes a correction. A cover can be a photo or come from the gallery; looking for one online stays on the web.
 - A cover that finishes downloading is drawn at once on every screen (`CoverStore.has`): before, it appeared only when the screen was opened again.

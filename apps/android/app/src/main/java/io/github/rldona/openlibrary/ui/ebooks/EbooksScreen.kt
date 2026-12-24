@@ -212,7 +212,7 @@ class EbooksViewModel(private val c: AppContainer) : ViewModel() {
     fun refresh() = viewModelScope.launch { c.sync.sync() }
 }
 
-/** "Paper | Digital", at the top of both sides of the library. */
+/** "Paper | Digital", under the search bar on both sides of the library. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PaperDigitalSwitch(digital: Boolean, onChange: (Boolean) -> Unit) {
@@ -293,21 +293,20 @@ fun EbooksScreen(
                 label = "header",
             )
             Column(Modifier.background(header).statusBarsPadding()) {
+                // Always there, even with no ebooks: the switch below stays in the same place on both sides.
+                AppBarWithSearch(
+                    state = searchState,
+                    inputField = inputField,
+                    actions = { ViewSortMenu(grid, { grid = it }, state.sort, vm::setSort) },
+                    colors = SearchBarDefaults.appBarWithSearchColors(
+                        appBarContainerColor = Color.Transparent,
+                        scrolledAppBarContainerColor = Color.Transparent,
+                    ),
+                    windowInsets = WindowInsets(0),
+                    scrollBehavior = searchScroll,
+                )
                 AnimatedVisibility(!scrolled) { switch() }
-                if (state.total > 0) {
-                    AppBarWithSearch(
-                        state = searchState,
-                        inputField = inputField,
-                        actions = { ViewSortMenu(grid, { grid = it }, state.sort, vm::setSort) },
-                        colors = SearchBarDefaults.appBarWithSearchColors(
-                            appBarContainerColor = Color.Transparent,
-                            scrolledAppBarContainerColor = Color.Transparent,
-                        ),
-                        windowInsets = WindowInsets(0),
-                        scrollBehavior = searchScroll,
-                    )
-                    Filters(state, vm)
-                }
+                if (state.total > 0) Filters(state, vm)
                 SyncBar(status, sync?.lastSyncAt, now, pending = pending, problems = problems, onReview = onReview, onlyProblems = true)
             }
         },
