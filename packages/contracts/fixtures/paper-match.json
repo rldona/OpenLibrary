@@ -1,0 +1,195 @@
+{
+  "about": "Which books on paper an ebook also is. Checked by the server (ebooks/paper.ts) and by Android (core/Paper.kt).",
+  "paper": [
+    {
+      "workId": "w01",
+      "title": "1984",
+      "subtitle": null,
+      "authors": ["George Orwell"],
+      "isbn13": "9788499890944"
+    },
+    {
+      "workId": "w02",
+      "title": "Cien años de soledad",
+      "subtitle": null,
+      "authors": ["Gabriel García Márquez"],
+      "isbn13": null
+    },
+    {
+      "workId": "w03",
+      "title": "1493",
+      "subtitle": "Cómo el descubrimiento de América transformó el resto del mundo",
+      "authors": ["Charles C. Mann"],
+      "isbn13": null
+    },
+    {
+      "workId": "w04",
+      "title": "Los enemigos del comercio",
+      "subtitle": null,
+      "authors": ["Antonio Escohotado"],
+      "isbn13": null
+    },
+    { "workId": "w05", "title": "Discursos", "subtitle": "III", "authors": ["Cicerón"], "isbn13": null },
+    {
+      "workId": "w06",
+      "title": "La Regenta",
+      "subtitle": null,
+      "authors": ["Leopoldo Alas «Clarín»"],
+      "isbn13": null
+    },
+    {
+      "workId": "w07",
+      "title": "Astérix en Hispania",
+      "subtitle": null,
+      "authors": ["René Goscinny", "Albert Uderzo"],
+      "isbn13": null
+    },
+    { "workId": "w08", "title": "Beowulf", "subtitle": null, "authors": [], "isbn13": null },
+    {
+      "workId": "w09",
+      "title": "Dune",
+      "subtitle": null,
+      "authors": ["Frank Herbert"],
+      "isbn13": "9788466353779"
+    },
+    {
+      "workId": "w09",
+      "title": "Dune",
+      "subtitle": null,
+      "authors": ["Frank Herbert"],
+      "isbn13": "9788497596824"
+    },
+    { "workId": "w11", "title": "Rayuela", "subtitle": null, "authors": ["Julio Cortázar"], "isbn13": null },
+    { "workId": "w10", "title": "Rayuela", "subtitle": null, "authors": ["Julio Cortázar"], "isbn13": null }
+  ],
+  "ebooks": [
+    {
+      "case": "the same ISBN, whatever the title",
+      "title": "Mil novecientos ochenta y cuatro",
+      "subtitle": null,
+      "authors": [],
+      "isbn13": "9788499890944",
+      "expect": ["w01"]
+    },
+    {
+      "case": "any edition's ISBN",
+      "title": "Arrakis",
+      "subtitle": null,
+      "authors": [],
+      "isbn13": "9788497596824",
+      "expect": ["w09"]
+    },
+    {
+      "case": "another ISBN, the same title and author",
+      "title": "1984",
+      "subtitle": null,
+      "authors": ["George Orwell"],
+      "isbn13": "9788446048336",
+      "expect": ["w01"]
+    },
+    {
+      "case": "accents, case and punctuation do not count",
+      "title": "CIEN ANOS DE SOLEDAD.",
+      "subtitle": null,
+      "authors": ["Gabriel Garcia Marquez"],
+      "isbn13": null,
+      "expect": ["w02"]
+    },
+    {
+      "case": "surname first",
+      "title": "Cien años de soledad",
+      "subtitle": null,
+      "authors": ["García Márquez, Gabriel"],
+      "isbn13": null,
+      "expect": ["w02"]
+    },
+    {
+      "case": "the same title by someone else",
+      "title": "Dune",
+      "subtitle": null,
+      "authors": ["Brian Herbert"],
+      "isbn13": null,
+      "expect": []
+    },
+    {
+      "case": "the subtitle inside the title, without the author's initial",
+      "title": "1493. Cómo el descubrimiento de América transformó el resto del mundo",
+      "subtitle": null,
+      "authors": ["Charles Mann"],
+      "isbn13": null,
+      "expect": ["w03"]
+    },
+    {
+      "case": "the subtitle missing on one side",
+      "title": "1493",
+      "subtitle": null,
+      "authors": ["Charles C. Mann"],
+      "isbn13": null,
+      "expect": ["w03"]
+    },
+    {
+      "case": "another volume",
+      "title": "Los enemigos del comercio II",
+      "subtitle": null,
+      "authors": ["Antonio Escohotado"],
+      "isbn13": null,
+      "expect": []
+    },
+    {
+      "case": "the same title with another subtitle",
+      "title": "Discursos",
+      "subtitle": "V",
+      "authors": ["Cicerón"],
+      "isbn13": null,
+      "expect": []
+    },
+    {
+      "case": "a pen name in quotes",
+      "title": "La Regenta",
+      "subtitle": null,
+      "authors": ["Leopoldo Alas"],
+      "isbn13": null,
+      "expect": ["w06"]
+    },
+    {
+      "case": "the authors in another order",
+      "title": "Astérix en Hispania",
+      "subtitle": null,
+      "authors": ["Albert Uderzo", "René Goscinny"],
+      "isbn13": null,
+      "expect": ["w07"]
+    },
+    {
+      "case": "a title alone is not enough",
+      "title": "Beowulf",
+      "subtitle": null,
+      "authors": [],
+      "isbn13": null,
+      "expect": []
+    },
+    {
+      "case": "a title without letters or digits",
+      "title": "…",
+      "subtitle": null,
+      "authors": ["Julio Cortázar"],
+      "isbn13": null,
+      "expect": []
+    },
+    {
+      "case": "twice in the library",
+      "title": "Rayuela",
+      "subtitle": null,
+      "authors": ["Julio Cortázar"],
+      "isbn13": null,
+      "expect": ["w10", "w11"]
+    },
+    {
+      "case": "the ISBN's book goes first",
+      "title": "Cien años de soledad",
+      "subtitle": null,
+      "authors": ["Gabriel García Márquez"],
+      "isbn13": "9788466353779",
+      "expect": ["w09", "w02"]
+    }
+  ]
+}

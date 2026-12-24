@@ -25,6 +25,25 @@ export const fmtDate = (iso: string | null | undefined) =>
 export const fmtDateTime = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
+/** "5 minutes ago", in the UI language. */
+export function fmtAgo(iso: string, now = Date.now()): string {
+  const s = Math.min(0, (Date.parse(iso) - now) / 1000);
+  const [unit, size] = (
+    [
+      ['day', 86_400],
+      ['hour', 3600],
+      ['minute', 60],
+    ] as const
+  ).find(([, n]) => -s >= n) ?? ['second', 0];
+  const f = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  return size ? f.format(Math.round(s / size), unit) : f.format(0, 'second');
+}
+
+export function fmtBytes(n: number): string {
+  const [unit, size] = n >= 1e9 ? ['GB', 1e9] : n >= 1e6 ? ['MB', 1e6] : ['kB', 1e3];
+  return `${(n / Number(size)).toLocaleString(locale, { maximumFractionDigits: 1 })} ${unit}`;
+}
+
 export const fmtPrice = (cents: number | null | undefined, currency = 'EUR') =>
   cents == null ? '—' : (cents / 100).toLocaleString(locale, { style: 'currency', currency });
 

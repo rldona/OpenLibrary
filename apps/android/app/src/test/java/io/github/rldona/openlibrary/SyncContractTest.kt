@@ -27,12 +27,16 @@ class SyncContractTest {
         assertTrue(s.readings.any { it.status == "read" && it.rating == 4.5 })
         assertTrue(s.wishes.any { it.status == "acquired" && it.acquiredCopyId != null })
         assertTrue(s.quotes.any { it.page == 12 && it.copyId != null })
+        val book = s.ebooks.single()
+        assertTrue(book.seriesIndex == 2.5 && book.ownerFields == listOf("series"))
+        assertTrue(book.formats.map { it.kind to (it.link != null) } == listOf("ebook" to true, "audiobook" to false))
     }
 
     @Test
     fun pullFixtureDecodes() {
         val p = strict.decodeFromString<SyncPullPage>(fixture("pull.json"))
         assertTrue(p.deleted.isNotEmpty())
+        assertTrue(p.ebooks.single().let { it.publisher == "Alianza" && it.favorite && !it.hidden && it.notes == "Sin leer" })
         assertTrue(p.cursor > 0)
     }
 

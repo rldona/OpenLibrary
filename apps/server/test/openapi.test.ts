@@ -15,6 +15,7 @@ import { parse as parseYaml } from 'yaml';
 import { uuidv7, withCheckDigit } from '@openlibrary/contracts';
 import type { Fetch } from '../src/lookup/providers.js';
 import { bumpEpoch } from '../src/db/client.js';
+import { ebooks } from '../src/db/schema.js';
 import { makeApp, ORIGIN, PASSWORD, webClient } from './helpers.js';
 import { VirtualAuthenticator } from './webauthn.js';
 
@@ -150,6 +151,24 @@ describe('openapi.yaml', () => {
     // And one you no longer want, deleted after the snapshot (tombstone).
     const unwanted = await web.post('/wishlist', { title: 'Amor y pedagogía' });
 
+    // An ebook in two formats, as a look at the Drive folder leaves it.
+    const ebook = uuidv7();
+    const at = new Date().toISOString();
+    const file = { size: 1_048_576, files: 1, link: 'https://drive.google.com/file/d/abc/view' };
+    db.insert(ebooks)
+      .values({
+        ...{ id: ebook, version: 1, createdAt: at, updatedAt: at, addedAt: at },
+        ...{ title: 'Abel Sánchez', sortTitle: 'abel sanchez', subtitle: 'Una historia de pasión' },
+        ...{ authors: ['Miguel de Unamuno'], sortAuthor: 'unamuno', series: 'Nivolas', seriesIndex: 2.5 },
+        ...{ language: 'es', publisher: 'Cátedra', publishedYear: 1917, isbn13: '9788437604947' },
+        ...{ folderPath: 'Novelas', ownerFields: ['series' as const] },
+        formats: [
+          { format: 'epub', kind: 'ebook', ...file },
+          { format: 'm4b', kind: 'audiobook', ...file, link: null },
+        ],
+      })
+      .run();
+
     expectSchema('HealthResponse', (await call('/health')).body);
     const methods = (await call('/auth/methods')).body;
     expectSchema('AuthMethods', methods);
@@ -175,12 +194,16 @@ describe('openapi.yaml', () => {
     expect((snap.body.copies as unknown[]).length).toBe(2);
 
     await web.patch(`/works/${book.body.work.id}`, { baseVersion: 1, fields: { subtitle: 'Nivola' } });
+    await web.patch(`/ebooks/${ebook}`, {
+      fields: { publisher: 'Alianza', favorite: true, notes: 'Sin leer' },
+    });
     await web.del(`/editions/${other.body.editions[0].id}`);
     await web.del(`/quotes/${doomed.body.quotes.find((q: { text: string }) => q.text === 'Borrar').id}`);
     expect((await web.del(`/wishlist/${unwanted.body.id}`)).status).toBe(204);
     const page = await call(`/sync/pull?since=${snap.body.cursor}&epoch=${snap.body.epoch}`, { token });
     expectSchema('SyncPullPage', page.body);
     expect((page.body.deleted as unknown[]).length).toBeGreaterThan(0);
+    expect((page.body.ebooks as unknown[]).length).toBe(1);
 
     // One result of each kind: applied, duplicate, conflict (the web changed the subtitle) and rejected.
     const created = {

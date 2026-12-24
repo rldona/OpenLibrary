@@ -205,7 +205,7 @@ export type LocationCreate = z.input<typeof LocationCreate>;
  * so a single-field PATCH would "reset" every other field. That is why defaults are stripped here.
  */
 type NoDefault<S> = S extends z.ZodDefault<infer I> ? I : S;
-const patchOf = <T extends z.ZodRawShape>(fields: z.ZodObject<T>) => {
+export const patchOf = <T extends z.ZodRawShape>(fields: z.ZodObject<T>) => {
   const shape = Object.fromEntries(
     Object.entries(fields.shape).map(([k, v]) => [
       k,
@@ -294,7 +294,7 @@ export type WorkDetail = {
 };
 
 /** `true`/`false` in a query string, or a boolean from code. */
-const QueryFlag = z.union([
+export const QueryFlag = z.union([
   z.boolean(),
   z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1'),
 ]);

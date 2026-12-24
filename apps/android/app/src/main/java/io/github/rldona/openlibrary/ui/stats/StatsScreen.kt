@@ -43,10 +43,12 @@ import io.github.rldona.openlibrary.core.languageName
 import io.github.rldona.openlibrary.core.plural
 import io.github.rldona.openlibrary.core.str
 import io.github.rldona.openlibrary.data.CountBy
+import io.github.rldona.openlibrary.data.DigitalStats
 import io.github.rldona.openlibrary.data.Stats
 import io.github.rldona.openlibrary.data.computeStats
 import io.github.rldona.openlibrary.ui.components.LoadingState
 import io.github.rldona.openlibrary.ui.components.TabScaffold
+import io.github.rldona.openlibrary.ui.ebooks.ebookKindLabel
 import java.text.NumberFormat
 import java.util.Currency
 import kotlinx.coroutines.flow.SharingStarted
@@ -88,7 +90,7 @@ class StatsViewModel(c: AppContainer) : ViewModel() {
 data class Fix(val unplaced: Int, val author: Int, val language: Int, val cover: Int)
 
 @Composable
-fun StatsScreen(vm: StatsViewModel, onFix: (what: String) -> Unit = {}) {
+fun StatsScreen(vm: StatsViewModel, onEbooks: () -> Unit = {}, onFix: (what: String) -> Unit = {}) {
     val s by vm.stats.collectAsStateWithLifecycle()
     val fix by vm.fix.collectAsStateWithLifecycle()
     TabScaffold(stringResource(R.string.nav_stats)) { inner ->
@@ -101,13 +103,13 @@ fun StatsScreen(vm: StatsViewModel, onFix: (what: String) -> Unit = {}) {
             Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()).readableWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Figures(stats, fix, onFix)
+            Figures(stats, fix, onEbooks, onFix)
         }
     }
 }
 
 @Composable
-private fun Figures(s: Stats, fix: Fix, onFix: (String) -> Unit) {
+private fun Figures(s: Stats, fix: Fix, onEbooks: () -> Unit, onFix: (String) -> Unit) {
     val c = s.collection
     val r = s.reading
     // How many books, and since when.
@@ -142,6 +144,7 @@ private fun Figures(s: Stats, fix: Fix, onFix: (String) -> Unit) {
             )
         }
     }
+    if (s.digital.books > 0) Digital(s.digital, onEbooks)
     Card(stringResource(R.string.stats_reading)) {
         Text(
             listOf(
@@ -206,6 +209,27 @@ private fun Figures(s: Stats, fix: Fix, onFix: (String) -> Unit) {
         c.value.takeIf { it.isNotEmpty() }?.let { v -> stringResource(R.string.stats_value) + ": " + v.joinToString(" + ") { money(it.cents, it.currency) } },
     )
     Text(extra.joinToString(" · "), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** The ebooks, in a line of their own that opens them: they add nothing to the other figures. */
+@Composable
+private fun Digital(d: DigitalStats, onOpen: () -> Unit) {
+    val kinds = d.kinds.map { stringResource(ebookKindLabel(it.kind)) + ": " + it.count }
+    val paper = if (d.alsoPaper > 0) str(R.string.stats_alsoPaper, "n" to d.alsoPaper) else null
+    Surface(
+        onClick = onOpen,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(plural(R.string.stats_digital_one, R.string.stats_digital_other, d.books), style = MaterialTheme.typography.titleSmall.copy(fontSize = MaterialTheme.typography.bodyLarge.fontSize))
+                Text((kinds + listOfNotNull(paper)).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 /** Genres in Spanish, adding up the ones that end up with the same name ("Philosophy" and "Filosofía"). */

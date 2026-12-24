@@ -47,6 +47,7 @@ export const IMPORT_ENTITIES = [
   'readings',
   'quotes',
   'wishes',
+  'ebooks',
   'assets',
 ] as const;
 /** A backup older than this is reported as stale (design §9). */
@@ -54,3 +55,10 @@ export const BACKUP_STALE_DAYS = 3;
 /** Minutes between automatic backups to Google Drive; 0 = manual only. */
 export const DRIVE_BACKUP_INTERVALS = [0, 1, 5, 10, 15] as const;
 export type DriveBackupInterval = (typeof DRIVE_BACKUP_INTERVALS)[number];
+
+// ---------- Ebooks ----------
+export const EBOOK_KINDS = ['ebook', 'pdf', 'audiobook', 'comic'] as const;
+export type EbookKind = (typeof EBOOK_KINDS)[number];
+export const EBOOK_SORTS = ['title', 'author', 'added'] as const;
+/** Opening the section looks for changes in Drive when the last look is older than this. */
+export const EBOOKS_STALE_MINUTES = 15;

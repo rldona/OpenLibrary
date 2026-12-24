@@ -565,19 +565,86 @@ components:
         text: { type: string }
         page: { type: [integer, 'null'] }
         note: { type: string }
+    SyncEbook:
+      type: object
+      additionalProperties: false
+      description: >-
+        A book of the owner's Google Drive folder. The server adds, changes and removes them as the folder
+        changes; a device only corrects and marks them (`ebook.update`).
+      required:
+        [
+          id,
+          version,
+          createdAt,
+          updatedAt,
+          title,
+          subtitle,
+          authors,
+          series,
+          seriesIndex,
+          publisher,
+          publishedYear,
+          language,
+          isbn13,
+          coverAssetId,
+          ownerFields,
+          favorite,
+          hidden,
+          notes,
+          formats,
+          folderPath,
+          addedAt,
+        ]
+      properties:
+        id: { type: string }
+        version: { type: integer }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+        title: { type: string }
+        subtitle: { type: [string, 'null'] }
+        authors: { type: array, items: { type: string } }
+        series: { type: [string, 'null'] }
+        seriesIndex: { type: [number, 'null'] }
+        publisher: { type: [string, 'null'] }
+        publishedYear: { type: [integer, 'null'] }
+        language: { type: [string, 'null'] }
+        isbn13: { type: [string, 'null'] }
+        coverAssetId: { type: [string, 'null'] }
+        ownerFields:
+          type: array
+          items: { type: string }
+          description: Fields the owner corrected; the files do not change them.
+        favorite: { type: boolean }
+        hidden: { type: boolean, description: Out of the list; the file stays in Drive. }
+        notes: { type: string }
+        formats: { type: array, items: { $ref: '#/components/schemas/EbookFormat' } }
+        folderPath:
+          { type: string, description: 'Folders under the chosen one ("Novels / Le Guin"), or empty.' }
+        addedAt: { type: string, description: When its first file was added to Drive. }
+    EbookFormat:
+      type: object
+      additionalProperties: false
+      required: [format, kind, size, files, link]
+      properties:
+        format: { type: string, description: 'The file extension: epub, m4b…' }
+        kind: { type: string, enum: [ebook, pdf, audiobook, comic] }
+        size: { type: integer, description: Bytes. }
+        files: { type: integer }
+        link: { type: [string, 'null'], description: Opens it in Google Drive. }
     SyncTombstone:
       type: object
       additionalProperties: false
       required: [entity, id, version, deletedAt]
       properties:
-        entity: { type: string, enum: [work, edition, copy, location, reading, wish, quote] }
+        entity: { type: string, enum: [work, edition, copy, location, reading, wish, quote, ebook] }
         id: { type: string }
         version: { type: integer }
         deletedAt: { type: string }
     SyncSnapshot:
       type: object
       additionalProperties: false
-      required: [epoch, cursor, serverTime, works, editions, copies, locations, readings, wishes, quotes]
+      required:
+        [epoch, cursor, serverTime, works, editions, copies, locations, readings, wishes, quotes, ebooks]
       properties:
         epoch: { type: string }
         cursor: { type: integer, description: Pass it as `since` in the next pull. }
@@ -589,6 +656,7 @@ components:
         readings: { type: array, items: { $ref: '#/components/schemas/SyncReading' } }
         wishes: { type: array, items: { $ref: '#/components/schemas/SyncWish' } }
         quotes: { type: array, items: { $ref: '#/components/schemas/SyncQuote' } }
+        ebooks: { type: array, items: { $ref: '#/components/schemas/SyncEbook' } }
     SyncPullPage:
       type: object
       additionalProperties: false
@@ -605,6 +673,7 @@ components:
           readings,
           wishes,
           quotes,
+          ebooks,
           deleted,
         ]
       properties:
@@ -619,6 +688,7 @@ components:
         readings: { type: array, items: { $ref: '#/components/schemas/SyncReading' } }
         wishes: { type: array, items: { $ref: '#/components/schemas/SyncWish' } }
         quotes: { type: array, items: { $ref: '#/components/schemas/SyncQuote' } }
+        ebooks: { type: array, items: { $ref: '#/components/schemas/SyncEbook' } }
         deleted: { type: array, items: { $ref: '#/components/schemas/SyncTombstone' } }
     SyncPushRequest:
       type: object
@@ -641,7 +711,8 @@ components:
             rejected with `location-not-empty`; deleting it again is a no-op);
             `work.update` | `edition.update` | `copy.update` | `location.update` | `reading.update` |
             `wish.update` | `quote.update` → `id` and
-            `patch` ({ baseVersion, fields }, only the fields the user changed).
+            `patch` ({ baseVersion, fields }, only the fields the user changed);
+            `ebook.update` → the same, and `patch.useFile`: fields that go back to what the files say.
           items:
             type: object
             required: [opId, type]
@@ -667,6 +738,7 @@ components:
                     reading.update,
                     wish.update,
                     quote.update,
+                    ebook.update,
                   ]
     SyncOpResult:
       type: object
@@ -818,7 +890,7 @@ components:
     Stats:
       type: object
       additionalProperties: false
-      required: [collection, reading, acquiredByYear, authors, subjects, languages, wishlistOpen]
+      required: [collection, reading, acquiredByYear, authors, subjects, languages, wishlistOpen, digital]
       properties:
         collection:
           type: object
@@ -885,3 +957,20 @@ components:
         subjects: { type: array, items: { $ref: '#/components/schemas/CountBy' } }
         languages: { type: array, items: { $ref: '#/components/schemas/CountBy' } }
         wishlistOpen: { type: integer }
+        digital:
+          type: object
+          additionalProperties: false
+          description: The ebooks on show (not the hidden ones), apart from every other figure.
+          required: [books, kinds, alsoPaper]
+          properties:
+            books: { type: integer }
+            kinds:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [kind, count]
+                properties:
+                  kind: { type: string, enum: [ebook, pdf, audiobook, comic] }
+                  count: { type: integer }
+            alsoPaper: { type: integer }

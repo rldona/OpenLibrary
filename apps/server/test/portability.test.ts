@@ -123,6 +123,18 @@ describe('export', () => {
     ]);
   });
 
+  it('the covers of the wishes are in it too', async () => {
+    const ctx = await setup();
+    await library(ctx);
+    const cover = (await ctx.c.get('/library?q=niebla')).body.items[0].coverAssetId as string;
+    const book = (await ctx.c.get('/library?q=niebla')).body.items[0];
+    await ctx.c.post('/wishlist', { title: 'Otra', coverAssetId: cover });
+    const ed = (await ctx.c.get(`/works/${book.workId}`)).body.editions[0];
+    await ctx.c.patch(`/editions/${ed.id}`, { baseVersion: ed.version, fields: { coverAssetId: null } });
+    const files = unzipSync((await get(ctx.app, ctx.c, '/export/full')).rawPayload);
+    expect(Object.keys(files)).toContain(`assets/${cover}.jpg`);
+  });
+
   it('the CSV has one row per copy, quoted where needed, with a BOM', async () => {
     const ctx = await setup();
     await library(ctx);
@@ -165,6 +177,7 @@ describe('import', () => {
       readings: { created: 1, duplicates: 0, invalid: 0 },
       quotes: { created: 1, duplicates: 0, invalid: 0 },
       wishes: { created: 1, duplicates: 0, invalid: 0 },
+      ebooks: { created: 0, duplicates: 0, invalid: 0 },
       assets: { created: 1, duplicates: 0, invalid: 0 },
     });
     // The dry run changed nothing, not even the covers folder.

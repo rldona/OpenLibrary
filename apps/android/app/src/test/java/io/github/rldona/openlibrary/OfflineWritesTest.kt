@@ -68,6 +68,7 @@ class OfflineWritesTest {
             readings = emptyList(),
             wishes = emptyList(),
             quotes = emptyList(),
+            ebooks = listOf(ebook("b1", "Abel Sanchez", listOf("Unamuno"), ownerFields = listOf("series"))),
         )
 
     private fun json(text: String, code: Int = 200) =
@@ -346,6 +347,67 @@ class OfflineWritesTest {
         writes.deleteQuote(db.catalog().quotesOfWork("w1").first().single())
         assertTrue(db.catalog().quotesOfWork("w1").first().isEmpty())
         assertEquals(listOf("quote.create", "quote.update", "quote.delete"), db.outbox().allPending().map { it.type })
+    }
+
+    @Test
+    fun anEbookIsCorrectedOfflineAndPushedOnce() = runBlocking {
+        val book = db.ebooks().byId("b1")!!
+        writes.editEbook(book, buildJsonObject { put("title", "Abel Sánchez") })
+        val local = db.ebooks().byId("b1")!!
+        assertEquals("Abel Sánchez", local.title)
+        assertEquals(listOf("series", "title"), local.ownerFields)
+        assertEquals(book.formats, local.formats)
+
+        val op = db.outbox().allPending().single()
+        server.enqueue(pushed("{\"opId\":\"${op.opId}\",\"status\":\"applied\"}"))
+        server.enqueue(emptyPage(cursor = 11))
+        assertEquals(SyncStatus.Idle, repo.sync())
+        val sent = server.takeRequest().json()["ops"]!!.jsonArray.single().jsonObject
+        assertEquals("ebook.update", sent["type"]!!.jsonPrimitive.content)
+        assertEquals(
+            ApiJson.parseToJsonElement("{\"baseVersion\":1,\"fields\":{\"title\":\"Abel Sánchez\"}}"),
+            sent["patch"],
+        )
+        assertTrue(db.outbox().allPending().isEmpty())
+    }
+
+    @Test
+    fun onlyWorksWithACopyLeftCountAsOnPaper() = runBlocking {
+        assertEquals(listOf("w1"), db.ebooks().paperBooks().first().map { it.workId })
+        writes.retireCopy(copyC1(), "gifted")
+        assertEquals(emptyList<String>(), db.ebooks().paperBooks().first().map { it.workId })
+    }
+
+    @Test
+    fun marksOnAnEbookAreNotCorrections() = runBlocking {
+        writes.editEbook(db.ebooks().byId("b1")!!, buildJsonObject { put("favorite", true); put("hidden", true); put("notes", "Para el tren") })
+        val b = db.ebooks().byId("b1")!!
+        assertTrue(b.favorite && b.hidden)
+        assertEquals("Para el tren", b.notes)
+        assertEquals(listOf("series"), b.ownerFields)
+    }
+
+    @Test
+    fun anEbooksCorrectionIsDroppedWithUseFile() = runBlocking {
+        writes.useFileData(db.ebooks().byId("b1")!!, listOf("series"))
+        // The value stays until the server says what the file has.
+        assertTrue(db.ebooks().byId("b1")!!.ownerFields.isEmpty())
+        val patch = ApiJson.parseToJsonElement(db.outbox().allPending().single().payload).jsonObject["patch"]
+        assertEquals(ApiJson.parseToJsonElement("{\"baseVersion\":1,\"fields\":{},\"useFile\":[\"series\"]}"), patch)
+    }
+
+    @Test
+    fun keepMineResendsAnEbookCorrectionOnTheServerVersion() = runBlocking {
+        writes.editEbook(db.ebooks().byId("b1")!!, buildJsonObject { put("title", "Mía") })
+        val op = db.outbox().allPending().single()
+        server.enqueue(pushed("{\"opId\":\"${op.opId}\",\"status\":\"conflict\",\"currentVersion\":4,\"conflicts\":[{\"field\":\"title\",\"current\":\"Suya\",\"yours\":\"Mía\"}]}"))
+        server.enqueue(json(snapshot))
+        repo.sync()
+        writes.keepMine(db.outbox().problems().first().single())
+        val again = db.outbox().allPending().single()
+        assertTrue(again.opId != op.opId)
+        assertEquals("ebook.update", again.type)
+        assertEquals("4", ApiJson.parseToJsonElement(again.payload).jsonObject["patch"]!!.jsonObject["baseVersion"]!!.jsonPrimitive.content)
     }
 
     @Test

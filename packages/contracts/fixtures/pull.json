@@ -1,8 +1,8 @@
 {
-  "epoch": "5cf86c02-886a-4048-be13-48fdbdee60d5",
+  "epoch": "5e59e1fb-ace5-441b-aec4-6e86bc6f02f3",
   "works": [
     {
-      "id": "01a1b7de-f8ec-7c0c-81a2-723b61ddc078",
+      "id": "01a2a889-d30f-7aa1-88fb-5be4659e908d",
       "version": 2,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -24,39 +24,79 @@
   "readings": [],
   "wishes": [],
   "quotes": [],
+  "ebooks": [
+    {
+      "id": "01a2a889-d327-7203-bf98-99245f845c8f",
+      "version": 2,
+      "createdAt": "2026-12-24T14:52:14.503Z",
+      "updatedAt": "2026-11-04T10:00:00.000Z",
+      "title": "Abel Sánchez",
+      "authors": ["Miguel de Unamuno"],
+      "subtitle": "Una historia de pasión",
+      "series": "Nivolas",
+      "seriesIndex": 2.5,
+      "language": "es",
+      "publisher": "Alianza",
+      "publishedYear": 1917,
+      "isbn13": "9788437604947",
+      "coverAssetId": null,
+      "ownerFields": ["publisher", "series"],
+      "favorite": true,
+      "hidden": false,
+      "notes": "Sin leer",
+      "formats": [
+        {
+          "format": "epub",
+          "kind": "ebook",
+          "size": 1048576,
+          "files": 1,
+          "link": "https://drive.google.com/file/d/abc/view"
+        },
+        {
+          "format": "m4b",
+          "kind": "audiobook",
+          "size": 1048576,
+          "files": 1,
+          "link": null
+        }
+      ],
+      "folderPath": "Novelas",
+      "addedAt": "2026-12-24T14:52:14.503Z"
+    }
+  ],
   "deleted": [
     {
       "entity": "work",
-      "id": "01a1b7de-f8fd-72cc-aa26-993698ce080b",
+      "id": "01a2a889-d315-71fa-97e8-96aad8685e8a",
       "version": 2,
       "deletedAt": "2026-11-04T10:00:00.000Z"
     },
     {
       "entity": "edition",
-      "id": "01a1b7de-f8fd-76b2-a36c-f8562071c493",
+      "id": "01a2a889-d316-7aad-b030-6a1bb78e8440",
       "version": 2,
       "deletedAt": "2026-11-04T10:00:00.000Z"
     },
     {
       "entity": "copy",
-      "id": "01a1b7de-f8fe-7b1f-9eb1-e33c29d8e880",
+      "id": "01a2a889-d316-7cd0-8f4e-5ae9a3f2838b",
       "version": 2,
       "deletedAt": "2026-11-04T10:00:00.000Z"
     },
     {
       "entity": "wish",
-      "id": "01a1b7de-f928-7476-8926-e415527a8d98",
+      "id": "01a2a889-d326-767d-b64e-ddda472039a4",
       "version": 2,
       "deletedAt": "2026-11-04T10:00:00.000Z"
     },
     {
       "entity": "quote",
-      "id": "01a1b7de-f920-7068-9b66-bf6c4d955d21",
+      "id": "01a2a889-d323-7ff5-9689-6be3750267e2",
       "version": 2,
       "deletedAt": "2026-11-04T10:00:00.000Z"
     }
   ],
-  "cursor": 21,
+  "cursor": 22,
   "hasMore": false,
   "serverTime": "2026-11-04T10:00:00.000Z"
 }
