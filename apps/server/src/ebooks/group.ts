@@ -22,7 +22,7 @@ export function formatOf(name: string): { format: string; kind: EbookKind; base:
 }
 
 export type BookFile = { id: string; name: string; format: string; folderId: string };
-export type BookGroup<T> = { title: string; authors: string[]; files: T[] };
+export type BookGroup<T> = { files: T[] };
 
 const plain = (s: string) => fold(s).match(/[\p{L}\p{N}]+/gu) ?? [];
 
@@ -44,7 +44,7 @@ export function groupFiles<T extends BookFile>(files: T[], known: (id: string) =
     const books = byKey.get(key) ?? [];
     const book = books.find((b) => b.files.every((f) => f.format !== file.format));
     if (book) book.files.push(file);
-    else books.push({ title, authors, files: [file] });
+    else books.push({ files: [file] });
     byKey.set(key, books);
   }
   return [...byKey.values()].flat();

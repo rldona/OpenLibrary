@@ -2907,6 +2907,21 @@ button.card .a {
 .card .formats {
   margin-top: 0.429rem;
 }
+.dh .actions {
+  margin-top: var(--space-3);
+}
+/* What the owner corrected, at the end of the form. */
+.ebook-corrected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.571rem;
+  margin-top: var(--space-4);
+}
+.ebook-corrected p {
+  margin: 0;
+}
 /* On phones: the library's paper and digital sides. */
 .paper-digital {
   display: flex;

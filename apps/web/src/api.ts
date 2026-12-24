@@ -21,6 +21,7 @@ import type {
   EbookFacets,
   EbookFolders,
   EbookPage,
+  EbookPatch,
   EbookQuery,
   EbookRemovalAnswer,
   EbookSource,
@@ -170,6 +171,8 @@ export const api = {
   // ebooks
   ebooks: (q: EbookQuery) => request<EbookPage>('GET', `/ebooks?${qs(q)}`),
   ebook: (id: string) => request<EbookDTO>('GET', `/ebooks/${encodeURIComponent(id)}`),
+  patchEbook: (id: string, b: EbookPatch) =>
+    request<EbookDTO>('PATCH', `/ebooks/${encodeURIComponent(id)}`, b),
   ebookFacets: () => request<EbookFacets>('GET', '/ebooks/facets'),
   ebookSource: () => request<EbookSource>('GET', '/ebooks/source'),
   ebookFolders: () => request<EbookFolders>('GET', '/ebooks/source/folders'),

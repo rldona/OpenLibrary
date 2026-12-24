@@ -11,6 +11,8 @@ const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const SHORTCUT_MIME = 'application/vnd.google-apps.shortcut';
 /** Folders asked for in one request; Google limits the length of the query. */
 const PARENTS_PER_QUERY = 40;
+const THUMBNAIL_SIDE = 1200;
+const MAX_THUMBNAIL = 15 * 1024 * 1024;
 const RETRY_WAITS_MS = [1_000, 2_000, 4_000, 8_000, 16_000];
 const RATE_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'backendError']);
 
@@ -67,17 +69,23 @@ export class EbooksDrive extends DriveRest {
     return new DriveError('errors.ebooksKeyRejected', {}, true);
   }
 
-  /** GET with increasing waits when Google is busy, asks to slow down or cannot be reached. */
   private async get<T>(path: string, params: Record<string, string>): Promise<T> {
+    return (await (await this.fetched(`${API}/${path}?${new URLSearchParams(params)}`)).json()) as T;
+  }
+
+  /** GET with increasing waits when Google is busy, asks to slow down or cannot be reached. */
+  private async fetched(url: string, headers: Record<string, string> = {}): Promise<Response> {
     for (let attempt = 0; ; attempt++) {
       const waitMs = RETRY_WAITS_MS[attempt];
       let error: DriveError;
       try {
-        const res = await this.api(`${API}/${path}?${new URLSearchParams(params)}`);
-        if (res.ok) return (await res.json()) as T;
+        const res = await this.api(url, { headers });
+        if (res.ok) return res;
         if (res.status === 404) throw this.unreachable();
         error = new DriveError('errors.driveFailed', { status: res.status });
         if (!(await busy(res))) throw error;
+        // Google also says "slow down" with a 403, which otherwise means "not allowed".
+        error = new DriveError('errors.driveFailed', { status: res.status === 403 ? 429 : res.status });
       } catch (e) {
         if (!(e instanceof DriveError) || e.key !== 'errors.driveUnreachable') throw e;
         error = e;
@@ -85,6 +93,31 @@ export class EbooksDrive extends DriveRest {
       if (waitMs === undefined) throw error;
       await this.sleep(waitMs);
     }
+  }
+
+  /** Part of a file: bytes from `start` up to, not including, `end`. */
+  async range(id: string, start: number, end: number): Promise<Buffer> {
+    const url = `${API}/files/${encodeURIComponent(id)}?alt=media`;
+    const res = await this.fetched(url, { range: `bytes=${start}-${end - 1}` });
+    if (res.status !== 206) {
+      // The whole file, perhaps hundreds of megabytes.
+      await res.body?.cancel();
+      throw new DriveError('errors.driveFailed', { status: 'no range' });
+    }
+    return body(res, end - start);
+  }
+
+  /** Google's picture of a file (a PDF's first page), or null if there is none. */
+  async thumbnail(id: string): Promise<Buffer | null> {
+    const { thumbnailLink } = await this.get<{ thumbnailLink?: string }>(`files/${encodeURIComponent(id)}`, {
+      fields: 'thumbnailLink',
+    });
+    if (!thumbnailLink) return null;
+    const url = new URL(thumbnailLink);
+    // The token only goes to Google.
+    if (url.protocol !== 'https:' || !/\.(googleusercontent|google)\.com$/.test(url.hostname)) return null;
+    // "…=s220" is the size of the longest side.
+    return body(await this.fetched(url.href.replace(/=s\d+$/, `=s${THUMBNAIL_SIDE}`)), MAX_THUMBNAIL);
   }
 
   private unreachable(): DriveError {
@@ -165,6 +198,23 @@ export class EbooksDrive extends DriveRest {
     }
     return [...files.values()];
   }
+}
+
+/** The content of an answer, without going over `max` bytes. */
+async function body(res: Response, max: number): Promise<Buffer> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for await (const chunk of res.body ?? []) {
+      size += chunk.length;
+      if (size > max) throw new DriveError('errors.driveFailed', { status: 'too large' });
+      chunks.push(chunk);
+    }
+  } catch (e) {
+    // Cut halfway.
+    throw e instanceof DriveError ? e : new DriveError('errors.driveUnreachable');
+  }
+  return Buffer.concat(chunks);
 }
 
 /** Whether a failed answer is worth another try. */

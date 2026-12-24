@@ -1,5 +1,6 @@
 /** Ebooks: the electronic books found in a folder of the owner's Google Drive. */
 import { z } from 'zod';
+import { EditionFields, patchOf, WorkFields } from './catalog.js';
 import { EBOOK_KINDS, EBOOK_SORTS, type EbookKind } from './constants.js';
 
 export const EbookQuery = z.object({
@@ -23,10 +24,33 @@ export type EbookFormat = {
   /** Opens it in Google Drive. */
   link: string | null;
 };
-export type EbookDTO = {
+/** What the owner may correct; the rest of a book is what Drive has. */
+const EbookFields = z.object({
+  ...WorkFields.pick({ title: true, subtitle: true, authors: true, series: true, seriesIndex: true }).shape,
+  ...EditionFields.pick({
+    publisher: true,
+    publishedYear: true,
+    language: true,
+    isbn13: true,
+    coverAssetId: true,
+  }).shape,
+});
+export type EbookFields = z.infer<typeof EbookFields>;
+export type EbookField = keyof EbookFields;
+/**
+ * `fields`: corrections, which the files never overwrite again. `useFile`: fields that go back to what the
+ * files say. Without `baseVersion`: only the owner edits, and each field is sent only when it changes.
+ */
+export const EbookPatch = z.object({
+  fields: patchOf(EbookFields).shape.fields.default({}),
+  useFile: z.array(z.enum(Object.keys(EbookFields.shape) as [EbookField, ...EbookField[]])).default([]),
+});
+export type EbookPatch = z.input<typeof EbookPatch>;
+
+export type EbookDTO = EbookFields & {
   id: string;
-  title: string;
-  authors: string[];
+  /** Fields the owner corrected. */
+  ownerFields: EbookField[];
   formats: EbookFormat[];
   /** Folders under the chosen one ("Novels / Le Guin"); empty at its top level. */
   folderPath: string;
@@ -53,6 +77,8 @@ export type EbookSource = {
   stale: boolean;
   /** Already translated. */
   lastError: string | null;
+  /** Files whose data and cover are still to be read. */
+  unread: number;
   /** Books in the list. */
   total: number;
   /** Books that vanished at once and wait for the owner's word before leaving the list. */

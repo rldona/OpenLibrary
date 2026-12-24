@@ -4,23 +4,29 @@
  * Nothing leaves the list on one look. Google shows a folder little by little after it is shared, and
  * without an error, so a file has to be absent from two complete looks, some minutes apart. And if many
  * books vanish at once the owner is asked first. A failed look changes nothing.
+ *
+ * After a look, the data and covers of the new files are read in the background, and what the owner
+ * corrected (`ownerFields`) is never overwritten.
  */
-import { eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import {
   EBOOK_KINDS,
   EBOOKS_STALE_MINUTES,
   uuidv7,
   type EbookDTO,
   type EbookFacets,
+  type EbookFields,
   type EbookFolders,
   type EbookFormat,
   type EbookPage,
+  type EbookPatch,
   type EbookQuery,
   type EbookRemovalAnswer,
   type EbookSource,
   type Params,
 } from '@openlibrary/contracts';
 import type { z } from 'zod';
+import type { AssetService } from '../assets/service.js';
 import type { ServiceAccount } from '../config.js';
 import { authorSortKey, fold } from '../catalog/text.js';
 import { deleteMeta, getMeta, setMeta, type Db } from '../db/client.js';
@@ -28,8 +34,10 @@ import { ebookFiles, ebooks } from '../db/schema.js';
 import { DriveError } from '../drive/client.js';
 import { badRequest, HttpError, notFound } from '../errors.js';
 import type { Fetch } from '../lookup/providers.js';
+import { describe } from './describe.js';
 import { EbooksDrive, type RemoteFile } from './drive.js';
 import { formatOf, groupFiles } from './group.js';
+import { isReadable, readFile, type ReadResult } from './reader.js';
 
 const MINUTE = 60_000;
 const TICK_MS = MINUTE;
@@ -41,6 +49,11 @@ export const CONFIRM_AFTER_MS = 10 * MINUTE;
 export const KEEP_MISSING_MS = 30 * 24 * 60 * MINUTE;
 /** A look that would remove more books than this, and over half of the list, asks first. */
 export const LARGE_REMOVAL = 10;
+
+/** Files read at the same time. Each one takes a few seconds, almost all of them waiting for Google. */
+const READERS = 3;
+/** Failures in a row after which reading waits: one file alone must not stop the others. */
+const MAX_FAILURES = 3;
 
 const STATE_KEY = 'ebooks.state';
 
@@ -78,11 +91,15 @@ function folderIdOf(input: string): string {
 export class EbooksService {
   private readonly drive: EbooksDrive | null;
   private running: Promise<void> | null = null;
+  private reading: Promise<void> | null = null;
+  /** After a failure of Google, when to go on reading files. */
+  private readAfter = 0;
   private timer: NodeJS.Timeout | null = null;
   private stopped = false;
 
   constructor(
     private readonly db: Db,
+    private readonly assets: AssetService,
     private readonly account: ServiceAccount | null,
     fetchImpl: Fetch = fetch,
     private readonly now: () => Date = () => new Date(),
@@ -126,6 +143,7 @@ export class EbooksService {
       lastScanAt: s?.lastScanAt ?? null,
       stale: !!s && this.ago(s.lastAttemptAt) > EBOOKS_STALE_MINUTES * MINUTE,
       lastError: s?.lastError ? t(s.lastError.key, s.lastError.params) : null,
+      unread: s ? this.unread().length : 0,
       total: this.visible().length,
       pendingRemoval: s?.pendingRemoval ?? null,
     };
@@ -199,7 +217,9 @@ export class EbooksService {
   /** Starts a look if one is due. */
   tick(): void {
     const s = this.state();
-    if (this.drive && s && this.ago(s.nextScanAt) >= 0) this.start();
+    if (!this.drive || !s) return;
+    if (this.ago(s.nextScanAt) >= 0) this.start();
+    else this.startReading();
   }
 
   stop(): void {
@@ -217,9 +237,10 @@ export class EbooksService {
     });
   }
 
-  /** Resolves when the look under way ends (tests). */
+  /** Resolves when the look under way ends, and the reading of files after it (tests). */
   async idle(): Promise<void> {
     await this.running;
+    await this.reading;
   }
 
   private async scan(removeMany: boolean): Promise<void> {
@@ -258,6 +279,8 @@ export class EbooksService {
         return r;
       });
       this.log.info({ files: books.length, ...result }, 'ebooks scan done');
+      this.readAfter = 0;
+      this.startReading();
     } catch (e) {
       const known = e instanceof DriveError;
       this.log.warn(known ? { reason: e.key, ...e.params } : { err: e }, 'ebooks scan failed');
@@ -307,6 +330,8 @@ export class EbooksService {
 
     // A file deleted and uploaded again has another id: the same content, or the same name and place.
     const lost = [...rows.values()].filter((r) => !present.has(r.id));
+    /** The file whose place a new upload takes. */
+    const previous = new Map<string, FileRow>();
     const bookOf = new Map([...rows.values()].filter((r) => present.has(r.id)).map((r) => [r.id, r.ebookId]));
     for (const f of found) {
       if (rows.has(f.id)) continue;
@@ -315,6 +340,7 @@ export class EbooksService {
       if (i < 0) continue;
       const [old] = lost.splice(i, 1);
       bookOf.set(f.id, old!.ebookId);
+      previous.set(f.id, old!);
       rows.delete(old!.id);
       db.delete(ebookFiles).where(eq(ebookFiles.id, old!.id)).run();
     }
@@ -370,17 +396,18 @@ export class EbooksService {
       if (!id) {
         id = uuidv7();
         const addedAt = g.files.map((f) => f.createdTime).sort()[0]!;
+        const files = g.files.map((f) => ({ ...f, absentSince: null, data: null, coverAssetId: null }));
         const row: EbookRow = {
           ...{ id, version: 1, createdAt: at, updatedAt: at, deletedAt: null, missingSince: null, addedAt },
-          ...{ title: g.title, sortTitle: sortTitle(g.title), authors: g.authors },
-          ...{ sortAuthor: authorSortKey(g.authors), formats: [], folderPath: g.files[0]!.folderPath },
+          ...{ ...sorted(describe(files)), ownerFields: [], formats: [], folderPath: files[0]!.folderPath },
         };
         db.insert(ebooks).values(row).run();
         books.set(id, row);
         created.add(id);
       }
       for (const f of g.files) {
-        const row: FileRow = { ...f, ebookId: id, absentSince: null, goneAt: null };
+        const read = readBefore(f, rows.get(f.id) ?? previous.get(f.id));
+        const row: FileRow = { ...f, ...read, ebookId: id, absentSince: null, goneAt: null };
         if (same(rows.get(f.id), row)) continue;
         db.insert(ebookFiles).values(row).onConflictDoUpdate({ target: ebookFiles.id, set: row }).run();
         rows.set(f.id, row);
@@ -389,35 +416,121 @@ export class EbooksService {
     });
 
     // What each book looks like now, written only if it changed.
-    const groupOf = new Map([...idOf].map(([i, id]) => [id, groups[i]!]));
     const filesOf = new Map<string, FileRow[]>();
     for (const f of rows.values()) filesOf.set(f.ebookId, [...(filesOf.get(f.ebookId) ?? []), f]);
     let updated = 0;
     for (const b of books.values()) {
       const files = (filesOf.get(b.id) ?? []).filter((f) => !f.goneAt);
-      const g = groupOf.get(b.id);
       const next: Partial<EbookRow> = files.length
-        ? { formats: formatsOf(files), folderPath: (g?.files[0] ?? files[0]!).folderPath, missingSince: null }
+        ? { ...fromFiles(b, files), missingSince: null }
         : { missingSince: b.missingSince ?? at };
-      if (g) {
-        Object.assign(next, { title: g.title, sortTitle: sortTitle(g.title) });
-        Object.assign(next, { authors: g.authors, sortAuthor: authorSortKey(g.authors) });
-      }
       // Its files are now part of another book, or it has been missing for long.
       const over = !files.length && (!filesOf.has(b.id) || this.ago(b.missingSince ?? at) > KEEP_MISSING_MS);
       if (over) {
         next.deletedAt = at;
         db.delete(ebookFiles).where(eq(ebookFiles.ebookId, b.id)).run();
       }
-      if (same({ ...b, ...next }, b)) continue;
-      const version = created.has(b.id) ? 1 : b.version + 1;
-      db.update(ebooks)
-        .set({ ...next, version, updatedAt: at })
-        .where(eq(ebooks.id, b.id))
-        .run();
-      if (!created.has(b.id)) updated++;
+      if (this.write(created.has(b.id) ? { ...b, version: 0 } : b, next) && !created.has(b.id)) updated++;
     }
     return { added: created.size, updated, absentSince, held };
+  }
+
+  /** Writes what changes in a book, if anything does. */
+  private write(b: EbookRow, next: Partial<EbookRow>): boolean {
+    if (same({ ...b, ...next }, b)) return false;
+    const change = { ...next, version: b.version + 1, updatedAt: this.now().toISOString() };
+    this.db.update(ebooks).set(change).where(eq(ebooks.id, b.id)).run();
+    return true;
+  }
+
+  // ---------- Reading the files ----------
+
+  private unread(): { id: string }[] {
+    return this.db
+      .select({ id: ebookFiles.id })
+      .from(ebookFiles)
+      .where(
+        and(eq(ebookFiles.readState, 'pending'), isNull(ebookFiles.goneAt), isNull(ebookFiles.absentSince)),
+      )
+      .orderBy(ebookFiles.name)
+      .all();
+  }
+
+  /** Reads the pending files in the background; does nothing if that is already under way. */
+  private startReading(): void {
+    if (this.reading || this.stopped || this.now().getTime() < this.readAfter) return;
+    this.reading = this.readFiles().finally(() => {
+      this.reading = null;
+    });
+  }
+
+  private async readFiles(): Promise<void> {
+    const taken = new Set<string>();
+    const counts = { done: 0, failed: 0 };
+    let failures = 0;
+    const reader = async () => {
+      while (failures < MAX_FAILURES && !this.stopped && this.state()) {
+        const next = this.unread().find((f) => !taken.has(f.id));
+        if (!next) return;
+        taken.add(next.id);
+        const file = this.db.select().from(ebookFiles).where(eq(ebookFiles.id, next.id)).get()!;
+        try {
+          const read = await readFile(this.client, this.assets, file);
+          if (this.stopped) return;
+          this.keepRead(file, read);
+          failures = 0;
+          counts[read.readState === 'done' ? 'done' : 'failed']++;
+        } catch (e) {
+          // Still pending: tried again later.
+          failures++;
+          this.readAfter = this.now().getTime() + RETRY_AFTER_MS;
+          const reason = e instanceof DriveError ? { reason: e.key, ...e.params } : { err: e };
+          this.log.warn(reason, 'ebook file not read');
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: READERS }, reader));
+    if (taken.size) this.log.info(counts, 'ebooks files read');
+  }
+
+  /** Stores what was read, unless the file changed or left meanwhile. */
+  private keepRead(file: FileRow, read: ReadResult): void {
+    this.db.transaction((tx) => {
+      const now = tx.select().from(ebookFiles).where(eq(ebookFiles.id, file.id)).get();
+      if (!now || !sameContent(now, file)) return;
+      tx.update(ebookFiles).set(read).where(eq(ebookFiles.id, file.id)).run();
+      const b = tx.select().from(ebooks).where(eq(ebooks.id, now.ebookId)).get();
+      if (b && !b.deletedAt) this.write(b, fromFiles(b, this.filesOf(b.id)));
+    });
+  }
+
+  private filesOf(ebookId: string): FileRow[] {
+    return this.db
+      .select()
+      .from(ebookFiles)
+      .where(and(eq(ebookFiles.ebookId, ebookId), isNull(ebookFiles.goneAt)))
+      .all();
+  }
+
+  // ---------- Corrections ----------
+
+  update(id: string, { fields, useFile }: z.output<typeof EbookPatch>): EbookDTO {
+    this.db.transaction(() => {
+      const b = this.row(id);
+      const cover = fields.coverAssetId;
+      if (cover && !this.assets.get(cover)) throw badRequest('errors.coverNotFound');
+      const corrected = { ...b, ...fields };
+      const changed = (Object.keys(fields) as (keyof typeof fields)[]).filter(
+        (k) => fields[k] !== undefined && JSON.stringify(b[k]) !== JSON.stringify(fields[k]),
+      );
+      const ownerFields = [...new Set([...b.ownerFields, ...changed])]
+        .filter((k) => !useFile.includes(k))
+        .sort();
+      const next = { ...corrected, ownerFields };
+      const files = this.filesOf(id);
+      this.write(b, { ...next, ...(files.length ? fromFiles(next, files) : sorted(next)) });
+    });
+    return this.get(id);
   }
 
   // ---------- The list ----------
@@ -439,7 +552,7 @@ export class EbooksService {
       if (q.kind && !b.formats.some((f) => f.kind === q.kind)) return false;
       if (author && !b.authors.some((a) => fold(a) === author)) return false;
       const words = terms.length
-        ? (fold(`${b.title} ${b.authors.join(' ')}`).match(/[\p{L}\p{N}]+/gu) ?? [])
+        ? (fold([b.title, b.subtitle, b.series, ...b.authors].join(' ')).match(/[\p{L}\p{N}]+/gu) ?? [])
         : [];
       return terms.every((t) => words.some((w) => w.startsWith(t)));
     });
@@ -460,10 +573,14 @@ export class EbooksService {
     return { items: items.slice(q.offset, q.offset + q.limit).map(toDTO), total: items.length };
   }
 
+  private row(id: string): EbookRow {
+    const b = this.db.select().from(ebooks).where(eq(ebooks.id, id)).get();
+    if (!b || b.deletedAt || b.missingSince) throw notFound();
+    return b;
+  }
+
   get(id: string): EbookDTO {
-    const b = this.visible().find((x) => x.id === id);
-    if (!b) throw notFound();
-    return toDTO(b);
+    return toDTO(this.row(id));
   }
 
   facets(): EbookFacets {
@@ -489,13 +606,48 @@ export class EbooksService {
 /** Without the opening "¿", "«"… that would sort before the letters. */
 const sortTitle = (title: string) => fold(title).replace(/^[^\p{L}\p{N}]+/u, '') || fold(title);
 
-const toDTO = ({ id, title, authors, formats, folderPath, addedAt }: EbookRow): EbookDTO => ({
-  id,
-  title,
-  authors,
-  formats,
-  folderPath,
-  addedAt,
+/** The data of a book with the texts it is sorted by. */
+const sorted = <T extends Pick<EbookFields, 'title' | 'authors'>>(b: T) => ({
+  ...b,
+  sortTitle: sortTitle(b.title),
+  sortAuthor: authorSortKey(b.authors),
+});
+
+/** What the files say, except in the fields the owner corrected. */
+function fromFiles(b: EbookRow, files: FileRow[]) {
+  const data = describe(files);
+  const own = Object.fromEntries(b.ownerFields.map((k) => [k, b[k]])) as Partial<EbookFields>;
+  const shown = [...files].sort((x, y) => (x.absentSince ? 1 : 0) - (y.absentSince ? 1 : 0))[0]!;
+  return { ...sorted({ ...data, ...own }), formats: formatsOf(files), folderPath: shown.folderPath };
+}
+
+/** Same content: what was read from one is true for the other. */
+const sameContent = (a: RemoteFile | FileRow, b: RemoteFile | FileRow) =>
+  a.md5 && b.md5 ? a.md5 === b.md5 : a.size === b.size && a.modifiedTime === b.modifiedTime;
+
+/** What is known of a file from an earlier look; what an older version said is kept until it is read again. */
+function readBefore(f: Found, before: FileRow | undefined): ReadResult {
+  const { data = null, coverAssetId = null } = before ?? {};
+  if (!isReadable(f.format)) return { readState: 'done', data: null, coverAssetId: null };
+  return { data, coverAssetId, readState: before && sameContent(before, f) ? before.readState : 'pending' };
+}
+
+const toDTO = (b: EbookRow): EbookDTO => ({
+  id: b.id,
+  title: b.title,
+  subtitle: b.subtitle,
+  authors: b.authors,
+  series: b.series,
+  seriesIndex: b.seriesIndex,
+  language: b.language,
+  publisher: b.publisher,
+  publishedYear: b.publishedYear,
+  isbn13: b.isbn13,
+  coverAssetId: b.coverAssetId,
+  ownerFields: b.ownerFields,
+  formats: b.formats,
+  folderPath: b.folderPath,
+  addedAt: b.addedAt,
 });
 
 function formatsOf(files: FileRow[]): EbookFormat[] {

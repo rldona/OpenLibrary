@@ -308,6 +308,7 @@
     <string name="ebooks_connect_step2Text">In Google Drive, as Viewer. The app can only read that folder, nothing else in your Drive.</string>
     <string name="ebooks_connect_step3">Choose the folder</string>
     <string name="ebooks_connect_use">Use this folder</string>
+    <string name="ebooks_corrected">You corrected: {fields}.</string>
     <string name="ebooks_count_one">{n} book</string>
     <string name="ebooks_count_other">{n} books</string>
     <string name="ebooks_deleteList">Delete the list</string>
@@ -316,8 +317,10 @@
     <string name="ebooks_disconnected">Folder disconnected</string>
     <string name="ebooks_disconnectText">The files in Google Drive are not touched. You can keep the list as it is now or delete it.</string>
     <string name="ebooks_disconnectTitle">Disconnect the folder?</string>
+    <string name="ebooks_editHint">What you change here stays, even if the file says something else.</string>
     <string name="ebooks_emptyText">Add EPUB, PDF, audiobook or comic files to it in Google Drive and press \"Refresh\".</string>
     <string name="ebooks_emptyTitle">No books in the folder</string>
+    <string name="ebooks_fileDataUsed">The book has the file\'s data again</string>
     <string name="ebooks_folder">Folder</string>
     <string name="ebooks_folderHint">Shared with {email}. The app only reads it.</string>
     <string name="ebooks_folderTitle">Ebooks folder</string>
@@ -347,8 +350,13 @@
     <string name="ebooks_removal_remove">Remove them</string>
     <string name="ebooks_removal_text">{n} of the {total} books are no longer in the Drive folder. Remove them from the list?</string>
     <string name="ebooks_scanning">looking for changes in Drive…</string>
+    <string name="ebooks_seriesIndex">Number in the series</string>
+    <string name="ebooks_seriesIndexInvalid">Write a number, such as 2.</string>
     <string name="ebooks_settling">The folder is new: Google may take a few minutes to show all of it. The list will be checked again on its own.</string>
+    <string name="ebooks_unread">reading data and covers ({n} files left)</string>
     <string name="ebooks_updated">updated {when}</string>
+    <string name="ebooks_useFileCover">Use the file\'s cover</string>
+    <string name="ebooks_useFileData">Use the file\'s data</string>
     <string name="edit_fill">Fill in what is missing</string>
     <string name="edit_missing_one">{n} missing</string>
     <string name="edit_missing_other">{n} missing</string>

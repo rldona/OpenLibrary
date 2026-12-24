@@ -1,13 +1,15 @@
 import { generateKeyPairSync, verify } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { strToU8, zipSync } from 'fflate';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import type { EbookDTO, EbookSource } from '@openlibrary/contracts';
+import { uuidv7, type EbookDTO, type EbookSource } from '@openlibrary/contracts';
 import { loadConfig, parseServiceAccount } from '../src/config.js';
-import { ebookFiles, ebooks } from '../src/db/schema.js';
+import { assets, ebookFiles, ebooks } from '../src/db/schema.js';
 import { EbooksDrive } from '../src/ebooks/drive.js';
 import type { Fetch } from '../src/lookup/providers.js';
-import { makeApp, webClient } from './helpers.js';
+import { makeApp, ORIGIN, webClient } from './helpers.js';
 
 const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const PEM = pair.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
@@ -18,6 +20,7 @@ const FOLDER = 'application/vnd.google-apps.folder';
 const MIN = 60_000;
 
 type Item = { id: string; name: string; parents: string[]; mimeType: string; md5Checksum?: string };
+type Content = { file?: Buffer; thumbnail?: Buffer };
 
 type FakeDrive = {
   items: Map<string, Item>;
@@ -25,6 +28,8 @@ type FakeDrive = {
   shared: boolean;
   fail: ((url: URL) => Response | Error | null | undefined) | null;
   assertion: string;
+  /** What the files hold; the others are not what their name says. */
+  contents: Map<string, Content>;
   put(id: string, name: string, opts?: { parent?: string; md5?: string; mimeType?: string }): void;
   fetch: Fetch;
 };
@@ -33,12 +38,14 @@ type FakeDrive = {
 function fakeDrive(pageSize = 1000) {
   const items = new Map<string, Item>();
   const requests: URL[] = [];
+  const contents = new Map<string, Content>();
   const drive: FakeDrive = {
     items,
     requests,
     shared: true,
     fail: null,
     assertion: '',
+    contents,
     put(id: string, name: string, opts: { parent?: string; md5?: string; mimeType?: string } = {}) {
       const mimeType = opts.mimeType ?? 'application/octet-stream';
       items.set(id, {
@@ -62,16 +69,30 @@ function fakeDrive(pageSize = 1000) {
       expect(init?.method ?? 'GET').toBe('GET');
       const full = (i: Item) => ({
         ...i,
-        size: '1000',
+        size: String(contents.get(i.id)?.file?.length ?? 1000),
         createdTime: '2026-01-01T00:00:00.000Z',
         modifiedTime: '2026-01-02T00:00:00.000Z',
         webViewLink: `https://drive.google.com/file/d/${i.id}/view`,
       });
+      if (url.hostname === 'lh3.googleusercontent.com')
+        return new Response(
+          new Uint8Array(contents.get(url.pathname.slice(1).replace(/=s\d+$/, ''))!.thumbnail!),
+        );
       const one = /\/files\/([^/?]+)$/.exec(url.pathname);
       if (one) {
         if (one[1] === ROOT && drive.shared)
           return Response.json({ id: ROOT, name: 'Libros', mimeType: FOLDER });
         const item = items.get(one[1]!);
+        const content = contents.get(one[1]!);
+        if (item && url.searchParams.get('alt') === 'media') {
+          const file = content?.file ?? Buffer.from('not a book');
+          const [from, to] = new Headers(init?.headers).get('range')!.slice(6).split('-').map(Number);
+          return new Response(new Uint8Array(file.subarray(from, to! + 1)), { status: 206 });
+        }
+        if (item && url.searchParams.get('fields') === 'thumbnailLink')
+          return Response.json(
+            content?.thumbnail ? { thumbnailLink: `https://lh3.googleusercontent.com/${item.id}=s220` } : {},
+          );
         return item ? Response.json(item) : new Response('{}', { status: 404 });
       }
       const query = url.searchParams.get('q')!;
@@ -431,5 +452,148 @@ describe('ebooks: when Google is busy', () => {
     drive.fail = (url) =>
       url.pathname.endsWith('/files') ? Response.json({ files: [], incompleteSearch: true }) : null;
     await expect(reader(drive).client.walk(ROOT)).rejects.toMatchObject({ key: 'errors.driveFailed' });
+  });
+});
+
+const picture = (colour: string) =>
+  sharp({ create: { width: 60, height: 90, channels: 3, background: '#fff' } })
+    .composite([
+      {
+        input: Buffer.from(
+          `<svg width="60" height="40"><rect width="60" height="40" fill="${colour}"/></svg>`,
+        ),
+      },
+    ])
+    .png()
+    .toBuffer();
+const epub = (metadata: string, cover?: Buffer) =>
+  Buffer.from(
+    zipSync({
+      'META-INF/container.xml': strToU8('<container><rootfile full-path="a.opf"/></container>'),
+      'a.opf': strToU8(
+        `<package><metadata>${metadata}</metadata><manifest><item id="cover" href="c.png" media-type="image/png"/></manifest></package>`,
+      ),
+      ...(cover ? { 'c.png': cover } : {}),
+    }),
+  );
+const DATA = '<dc:title>UNO</dc:title><dc:creator>Ana Gil</dc:creator><dc:language>es</dc:language>';
+
+describe('ebooks: data and covers from the files', () => {
+  it('reads each file once, and again only when its content changes', async () => {
+    const drive = fakeDrive();
+    drive.put('1', 'Gil - Uno.epub');
+    drive.contents.set('1', { file: epub(DATA, await picture('red')) });
+    const { list, scan, web, db } = await setup(drive);
+    const media = () => drive.requests.filter((u) => u.searchParams.get('alt') === 'media').length;
+    const [before] = (await list()) as [EbookDTO];
+    expect(before).toMatchObject({ title: 'Uno', authors: ['Ana Gil'], language: 'es', ownerFields: [] });
+    expect(db.select().from(assets).get()).toMatchObject({ id: before.coverAssetId, width: 60 });
+    expect((await web.get('/ebooks/source')).body.unread).toBe(0);
+
+    const asked = media();
+    // A new name, and the same file uploaded again: nothing to read.
+    drive.items.delete('1');
+    drive.put('2', 'Gil - Dos.epub', { md5: 'md5-1' });
+    await scan();
+    expect(await list()).toMatchObject([
+      { title: 'Dos', authors: ['Ana Gil'], coverAssetId: before.coverAssetId },
+    ]);
+    expect(media()).toBe(asked);
+
+    drive.put('2', 'Gil - Dos.epub', { md5: 'another' });
+    drive.contents.set('2', { file: epub(DATA.replace('>es<', '>en<'), await picture('blue')) });
+    await scan();
+    const [after] = (await list()) as [EbookDTO];
+    expect(after.language).toBe('en');
+    expect(after.coverAssetId).not.toBe(before.coverAssetId);
+  });
+
+  it('takes the first page of a PDF, unless it is blank', async () => {
+    const drive = fakeDrive();
+    drive.put('1', 'Ana Gil - Uno.pdf');
+    drive.put('2', 'Ana Gil - Dos.pdf');
+    drive.put('3', 'Ana Gil - Tres.pdf');
+    drive.contents.set('1', { thumbnail: await picture('red') });
+    drive.contents.set('2', { thumbnail: await picture('white') });
+    const { list } = await setup(drive);
+    expect((await list()).map((b) => [b.title, !!b.coverAssetId])).toEqual([
+      ['Dos', false],
+      ['Tres', false],
+      ['Uno', true],
+    ]);
+    expect(drive.requests.some((u) => u.pathname === '/1=s1200')).toBe(true);
+  });
+
+  it('a broken file keeps the data of its name and is not tried again', async () => {
+    const drive = fakeDrive();
+    drive.put('1', 'Ana Gil - Uno.epub');
+    const { list, scan } = await setup(drive);
+    const asked = drive.requests.length;
+    expect(await list()).toMatchObject([{ title: 'Uno', coverAssetId: null }]);
+    await scan(20);
+    expect(drive.requests.slice(asked).some((u) => u.searchParams.get('alt') === 'media')).toBe(false);
+  });
+
+  it('goes on later when Google fails', async () => {
+    const drive = fakeDrive();
+    drive.put('1', 'Ana Gil - Uno.epub');
+    drive.contents.set('1', { file: epub(DATA) });
+    drive.fail = (url) =>
+      url.searchParams.get('alt') ? Response.json({ error: 'invalid' }, { status: 401 }) : null;
+    const { list, web, app, advance } = await setup(drive);
+    expect((await web.get('/ebooks/source')).body).toMatchObject({ unread: 1, lastError: null });
+    drive.fail = null;
+    app.ebooks.tick();
+    await app.ebooks.idle();
+    expect((await list())[0]!.language).toBeNull();
+    advance(31 * MIN);
+    app.ebooks.tick();
+    await app.ebooks.idle();
+    expect((await list())[0]!.language).toBe('es');
+  });
+});
+
+describe('ebooks: corrections', () => {
+  it('survive every look and go back to the file on request', async () => {
+    const drive = fakeDrive();
+    drive.put('1', 'Ana Gil - Uno.epub');
+    drive.contents.set('1', { file: epub(DATA, await picture('red')) });
+    const { list, scan, web, app } = await setup(drive);
+    const [{ id, coverAssetId }] = (await list()) as [EbookDTO];
+    const upload = await app.inject({
+      ...{ method: 'POST', url: '/api/v1/assets', payload: await picture('green') },
+      headers: { origin: ORIGIN, 'content-type': 'image/png' },
+      cookies: { ol_session: web.token },
+    });
+    const own = upload.json().id as string;
+    const fields = { title: '  El uno ', authors: ['Eva Sol'], isbn13: '84-376-0494-X', coverAssetId: own };
+    const r = await web.patch(`/ebooks/${id}`, { fields: { ...fields, language: 'es' } });
+    expect(r.body).toMatchObject({ title: 'El uno', isbn13: '9788437604947', coverAssetId: own });
+    // The language was already that one: it is not a correction.
+    expect(r.body.ownerFields).toEqual(['authors', 'coverAssetId', 'isbn13', 'title']);
+
+    drive.put('1', 'Ana Gil - Otro.epub', { md5: 'new' });
+    await scan();
+    expect(await list('?q=eva')).toMatchObject([
+      { id, title: 'El uno', authors: ['Eva Sol'], coverAssetId: own },
+    ]);
+
+    const back = await web.patch(`/ebooks/${id}`, { useFile: ['title', 'coverAssetId'] });
+    expect(back.body).toMatchObject({ title: 'Otro', coverAssetId, authors: ['Eva Sol'] });
+    expect(back.body.ownerFields).toEqual(['authors', 'isbn13']);
+  });
+
+  it('are checked', async () => {
+    const drive = fakeDrive();
+    drive.put('1', 'Ana Gil - Uno.epub');
+    const { list, web } = await setup(drive);
+    const [{ id }] = (await list()) as [EbookDTO];
+    const patch = async (body: object, to = id) => (await web.patch(`/ebooks/${to}`, body)).status;
+    expect(await patch({ fields: { title: ' ' } })).toBe(400);
+    expect(await patch({ fields: { isbn13: '123' } })).toBe(400);
+    expect(await patch({ fields: { coverAssetId: 'a'.repeat(64) } })).toBe(400);
+    expect(await patch({ useFile: ['formats'] })).toBe(400);
+    expect(await patch({ fields: { title: 'x' } }, uuidv7())).toBe(404);
+    expect((await list())[0]!.ownerFields).toEqual([]);
   });
 });

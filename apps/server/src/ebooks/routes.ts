@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import {
   EbookDisconnectQuery,
+  EbookPatch,
   EbookQuery,
   EbookRemovalAnswer,
   EbookSourceInput,
@@ -19,6 +20,11 @@ export async function ebookRoutes(app: FastifyInstance, opts: { ebooks: EbooksSe
   app.get('/ebooks/facets', async () => ebooks.facets());
   app.get<{ Params: { id: string } }>('/ebooks/:id', async (req) =>
     ebooks.get(parse(Id, req.params.id, req.lang)),
+  );
+
+  /** Corrections of the owner, or fields back to what the files say. */
+  app.patch<{ Params: { id: string } }>('/ebooks/:id', async (req) =>
+    ebooks.update(parse(Id, req.params.id, req.lang), parse(EbookPatch, req.body, req.lang)),
   );
 
   app.get('/ebooks/source', async (req) => ebooks.source(tr(req.lang)));

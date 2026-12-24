@@ -145,7 +145,7 @@ export async function buildApp(deps: {
   app.decorate('drive', drive);
   app.addHook('onClose', async () => drive.stopScheduler());
 
-  const ebooks = new EbooksService(db, config.ebooksAccount, deps.fetch, deps.now, {
+  const ebooks = new EbooksService(db, assets, config.ebooksAccount, deps.fetch, deps.now, {
     info: (o, m) => app.log.info(o, m),
     warn: (o, m) => app.log.warn(o, m),
   });

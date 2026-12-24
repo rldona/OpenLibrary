@@ -3,23 +3,26 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@t
 import {
   EBOOK_KINDS,
   EBOOK_SORTS,
+  formatIsbn,
   type EbookDTO,
   type EbookQuery,
   type EbookSource,
 } from '@openlibrary/contracts/client';
-import { api, errorText } from '../api';
+import { api, coverUrl, errorText } from '../api';
+import { CoverButton } from '../components/coverViewer';
 import { SidePanel } from '../components/dialog';
 import { SelectMenu } from '../components/menu';
 import { useToast } from '../components/snackbar';
 import { BusyLabel, EmptyState, ErrorState, GridSkeleton, LoadingState } from '../components/states';
 import { Banner, Cover, Icon } from '../components/ui';
-import { fmtAgo, fmtBytes, fmtDate } from '../lib/format';
+import { fmtAgo, fmtBytes, fmtDate, langName } from '../lib/format';
 import { useListView } from '../lib/listView';
 import { useNavMode } from '../lib/media';
 import { keys } from '../lib/queries';
 import { navigate, setParams, useLocation } from '../lib/router';
 import { useDocumentTitle } from '../lib/title';
 import { useI18n } from '../i18n';
+import { EbookCoverDialog, EbookForm, useEbookCover } from './EbookEdit';
 import { ConnectEbooks, EbookFolderDialog } from './EbookFolder';
 
 const PAGE = 60;
@@ -62,7 +65,7 @@ export function Ebooks() {
   const source = useQuery({
     queryKey: keys.ebookSource,
     queryFn: api.ebookSource,
-    refetchInterval: (q) => (q.state.data?.scanning ? 1500 : 60_000),
+    refetchInterval: (q) => (q.state.data?.scanning ? 1500 : q.state.data?.unread ? 5000 : 60_000),
   });
   const s = source.data;
 
@@ -87,7 +90,7 @@ export function Ebooks() {
   }, [s, qc]);
 
   // A look that ended, or a change in what is shown, asks for the list again.
-  const version = s && `${s.lastScanAt} ${s.total}`;
+  const version = s && `${s.lastScanAt} ${s.total} ${s.unread}`;
   const shown = useRef(version);
   useEffect(() => {
     if (shown.current !== undefined && shown.current !== version)
@@ -102,6 +105,7 @@ export function Ebooks() {
         s.scanning
           ? t('ebooks.scanning')
           : s.lastScanAt && t('ebooks.updated', { when: fmtAgo(s.lastScanAt) }),
+        !s.scanning && s.unread > 0 && t('ebooks.unread', { n: s.unread }),
       ]
         .filter(Boolean)
         .join(' · ');
@@ -310,7 +314,7 @@ function EbookList({ empty }: { empty: boolean }) {
         <div className={`grid ${stale ? 'stale' : ''}`} aria-busy={stale}>
           {items.map((b) => (
             <button key={b.id} type="button" className="card" onClick={() => setParams({ ebook: b.id })}>
-              <Cover title={b.title} authors={b.authors} seed={b.id} decorative />
+              <Cover assetId={b.coverAssetId} title={b.title} authors={b.authors} seed={b.id} decorative />
               <span>
                 <span className="t">{b.title}</span>
                 <span className="a">{b.authors.join(', ') || ' '}</span>
@@ -391,7 +395,17 @@ function EbookPanel() {
   const b = id ? book.data : undefined;
   const titleId = useId();
   useDocumentTitle(b?.title, 1);
+  const [dialog, setDialog] = useState<'edit' | 'cover' | null>(null);
+  // Going back with a dialog open closes the book too: it must not reopen with the next one.
+  useEffect(() => setDialog(null), [id]);
+  const cover = useEbookCover(b);
   const close = () => setParams({ ebook: undefined });
+  const about: [string, string | number | null | undefined][] = [
+    [t('book.publisher'), b?.publisher],
+    [t('book.year'), b?.publishedYear],
+    [t('book.language'), b?.language && langName(b.language)],
+    ['ISBN', b?.isbn13 && formatIsbn(b.isbn13)],
+  ];
 
   return (
     <SidePanel open={!!id} onClose={close} label={t('ebooks.panel')} labelledBy={b ? titleId : undefined}>
@@ -410,9 +424,20 @@ function EbookPanel() {
       {b && (
         <>
           <div className="dh">
-            <Cover title={b.title} authors={b.authors} seed={b.id} decorative />
+            <CoverButton key={b.id} src={b.coverAssetId && coverUrl(b.coverAssetId, 'full')} title={b.title}>
+              <Cover
+                key={b.coverAssetId}
+                assetId={b.coverAssetId}
+                title={b.title}
+                authors={b.authors}
+                seed={b.id}
+                sizes="150px"
+                decorative
+              />
+            </CoverButton>
             <div className="grow">
               <h2 id={titleId}>{b.title}</h2>
+              {b.subtitle && <div className="subt">{b.subtitle}</div>}
               <div className="authors">
                 {b.authors.length
                   ? b.authors.map((a, i) => (
@@ -430,6 +455,26 @@ function EbookPanel() {
                       </span>
                     ))
                   : t('book.unknownAuthor')}
+              </div>
+              {b.series && (
+                <div className="muted small">
+                  {t('drawer.series', {
+                    series: b.seriesIndex === null ? b.series : `${b.series} · ${b.seriesIndex}`,
+                  })}
+                </div>
+              )}
+              <div className="actions tight">
+                <button className="btn sm" onClick={() => setDialog('edit')}>
+                  <Icon name="edit" size={15} /> {t('drawer.editBook')}
+                </button>
+                <button className="btn sm" onClick={() => setDialog('cover')}>
+                  <Icon name="image" size={15} /> {t('covers.change')}
+                </button>
+                {b.ownerFields.includes('coverAssetId') && (
+                  <button className="btn sm ghost" onClick={() => void cover.useFile()}>
+                    {t('ebooks.useFileCover')}
+                  </button>
+                )}
               </div>
             </div>
             <button className="icon-btn x" onClick={close} aria-label={t('common.close')}>
@@ -459,6 +504,15 @@ function EbookPanel() {
           </section>
           <section className="sec">
             <dl className="kv">
+              {about.map(
+                ([label, value]) =>
+                  value && (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ),
+              )}
               {b.folderPath && (
                 <div>
                   <dt>{t('ebooks.folder')}</dt>
@@ -471,6 +525,8 @@ function EbookPanel() {
               </div>
             </dl>
           </section>
+          {dialog === 'edit' && <EbookForm key={b.id} book={b} onClose={() => setDialog(null)} />}
+          {dialog === 'cover' && <EbookCoverDialog key={b.id} book={b} onClose={() => setDialog(null)} />}
         </>
       )}
     </SidePanel>

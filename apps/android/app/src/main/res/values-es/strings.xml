@@ -308,6 +308,7 @@
     <string name="ebooks_connect_step2Text">En Google Drive, como Lector. La app solo puede leer esa carpeta, nada más de tu Drive.</string>
     <string name="ebooks_connect_step3">Elige la carpeta</string>
     <string name="ebooks_connect_use">Usar esta carpeta</string>
+    <string name="ebooks_corrected">Has corregido: {fields}.</string>
     <string name="ebooks_count_one">{n} libro</string>
     <string name="ebooks_count_other">{n} libros</string>
     <string name="ebooks_deleteList">Borrar la lista</string>
@@ -316,8 +317,10 @@
     <string name="ebooks_disconnected">Carpeta desconectada</string>
     <string name="ebooks_disconnectText">Los archivos de Google Drive no se tocan. Puedes conservar la lista como está ahora o borrarla.</string>
     <string name="ebooks_disconnectTitle">¿Desconectar la carpeta?</string>
+    <string name="ebooks_editHint">Lo que cambies aquí se mantiene, aunque el archivo diga otra cosa.</string>
     <string name="ebooks_emptyText">Añade en Google Drive archivos EPUB, PDF, audiolibros o cómics y pulsa «Actualizar».</string>
     <string name="ebooks_emptyTitle">No hay libros en la carpeta</string>
+    <string name="ebooks_fileDataUsed">El libro vuelve a tener los datos del archivo</string>
     <string name="ebooks_folder">Carpeta</string>
     <string name="ebooks_folderHint">Compartida con {email}. La app solo la lee.</string>
     <string name="ebooks_folderTitle">Carpeta de los ebooks</string>
@@ -347,8 +350,13 @@
     <string name="ebooks_removal_remove">Quitarlos</string>
     <string name="ebooks_removal_text">{n} de los {total} libros ya no están en la carpeta de Drive. ¿Los quito de la lista?</string>
     <string name="ebooks_scanning">buscando cambios en Drive…</string>
+    <string name="ebooks_seriesIndex">Número en la serie</string>
+    <string name="ebooks_seriesIndexInvalid">Escribe un número, como 2.</string>
     <string name="ebooks_settling">La carpeta es nueva: Google puede tardar unos minutos en mostrarla entera. La lista se revisará sola.</string>
+    <string name="ebooks_unread">leyendo datos y portadas (quedan {n} archivos)</string>
     <string name="ebooks_updated">actualizado {when}</string>
+    <string name="ebooks_useFileCover">Usar la portada del archivo</string>
+    <string name="ebooks_useFileData">Usar los datos del archivo</string>
     <string name="edit_fill">Rellenar lo que falta</string>
     <string name="edit_missing_one">Falta {n}</string>
     <string name="edit_missing_other">Faltan {n}</string>

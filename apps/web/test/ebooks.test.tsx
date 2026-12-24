@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { EbookDTO, EbookSource } from '@openlibrary/contracts/client';
+import type {
+  CoverCandidate,
+  EbookDTO,
+  EbookField,
+  EbookPatch,
+  EbookSource,
+} from '@openlibrary/contracts/client';
 import { Ebooks } from '../src/pages/Ebooks';
 import { fmtAgo, fmtBytes } from '../src/lib/format';
 import { axeViolations, renderUi, setWidth } from './render';
@@ -15,6 +21,7 @@ const base: EbookSource = {
   lastScanAt: new Date(Date.now() - 5 * 60_000).toISOString(),
   stale: false,
   lastError: null,
+  unread: 0,
   total: 2,
   pendingRemoval: null,
 };
@@ -22,15 +29,31 @@ const book = (id: string, title: string, format: string, kind: 'ebook' | 'audiob
   id,
   title,
   authors: ['George Orwell'],
+  ...{ subtitle: null, series: null, seriesIndex: null, language: 'es', publisher: 'RBA' },
+  ...{ publishedYear: 2013, isbn13: '9788437604947', coverAssetId: null, ownerFields: [] },
   formats: [{ format, kind, size: 1_500_000, files: 1, link: `https://drive.google.com/file/d/${id}/view` }],
   folderPath: 'Novelas',
   addedAt: '2026-01-01T00:00:00.000Z',
 });
 const BOOKS = [book('1', '1984', 'epub', 'ebook'), book('2', 'Rebelión', 'm4b', 'audiobook')];
 
+const FOUND: CoverCandidate = {
+  ...{
+    title: 'Mil novecientos',
+    publisher: 'Destino',
+    publishedYear: 2010,
+    isbn13: null,
+    ebook: false,
+    language: 'es',
+  },
+  ...{ url: 'https://covers.openlibrary.org/b/id/1-L.jpg', source: 'Open Library' },
+  previewUrl: 'https://covers.openlibrary.org/b/id/1-M.jpg',
+};
+
 /** Fake server; `after` is the folder's status once something is asked to change. */
 function serve(source: Partial<EbookSource>, after: Partial<EbookSource> = {}) {
   const calls: string[] = [];
+  const books = structuredClone(BOOKS);
   let now = { ...base, ...source };
   vi.stubGlobal(
     'fetch',
@@ -53,9 +76,22 @@ function serve(source: Partial<EbookSource>, after: Partial<EbookSource> = {}) {
         };
       else if (url.pathname === '/ebooks') {
         const kind = url.searchParams.get('kind');
-        const items = BOOKS.filter((b) => !kind || b.formats[0]!.kind === kind);
+        const items = books.filter((b) => !kind || b.formats[0]!.kind === kind);
         body = { items, total: items.length };
-      } else body = BOOKS.find((b) => url.pathname.endsWith(`/${b.id}`));
+      } else if (url.pathname === '/lookup/covers') body = { candidates: [FOUND], errors: [] };
+      else if (url.pathname === '/assets/fetch') body = { id: 'f'.repeat(64) };
+      else {
+        const found = books.find((b) => url.pathname.endsWith(`/${b.id}`))!;
+        if (method === 'PATCH') {
+          const { fields = {}, useFile = [] } = JSON.parse(String(init.body)) as EbookPatch;
+          Object.assign(found, fields, {
+            ownerFields: [...found.ownerFields, ...Object.keys(fields)].filter(
+              (k) => !useFile.includes(k as EbookField),
+            ),
+          });
+        }
+        body = found;
+      }
       return new Response(JSON.stringify(body), { status: 200 });
     }),
   );
@@ -149,6 +185,69 @@ describe('Ebooks', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Keep the list' }));
     await waitFor(() => expect(calls).toContain('DELETE /ebooks/source?list=keep'));
     expect(await screen.findByText(/no longer updated/)).toBeTruthy();
+  });
+
+  it('says how many files are still to be read', async () => {
+    serve({ unread: 7 });
+    renderPage();
+    expect(await screen.findByText(/reading data and covers \(7 files left\)/)).toBeTruthy();
+  });
+
+  it('corrects the data, sending only what changed, and goes back to the file', async () => {
+    const calls = serve({});
+    history.replaceState(null, '', '/ebooks?ebook=1');
+    renderPage();
+    const panel = await screen.findByRole('dialog', { name: '1984' });
+    expect(within(panel).getByText('RBA')).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit details' }));
+    const form = await screen.findByRole('dialog', { name: 'Edit details' });
+    expect(await axeViolations(form)).toEqual([]);
+    const type = (label: RegExp, value: string) =>
+      fireEvent.change(within(form).getByLabelText(label), { target: { value } });
+    const save = () => fireEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
+
+    type(/^ISBN/, '123');
+    save();
+    expect(await within(form).findByText(/Invalid ISBN/)).toBeTruthy();
+    expect(calls.some((c) => c.startsWith('PATCH'))).toBe(false);
+    type(/^ISBN/, '9788437604947');
+    type(/^Title/, 'Mil novecientos ochenta y cuatro');
+    type(/^Author/, 'George Orwell; Ana Gil');
+    save();
+    await waitFor(() =>
+      expect(calls).toContain(
+        'PATCH /ebooks/1 {"fields":{"title":"Mil novecientos ochenta y cuatro","authors":["George Orwell","Ana Gil"]}}',
+      ),
+    );
+
+    const after = await screen.findByRole('dialog', { name: 'Mil novecientos ochenta y cuatro' });
+    fireEvent.click(within(after).getByRole('button', { name: 'Edit details' }));
+    expect(await screen.findByText('You corrected: Title, Author(s).')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: "Use the file's data" }));
+    await waitFor(() => expect(calls).toContain('PATCH /ebooks/1 {"useFile":["title","authors"]}'));
+  });
+
+  it('changes the cover for one found online, and undoes it', async () => {
+    const calls = serve({});
+    history.replaceState(null, '', '/ebooks?ebook=1');
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Change cover' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change cover' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Mil novecientos/ }));
+    const large = await waitFor(() => {
+      const img = dialog.querySelector<HTMLImageElement>(`figure img[src="${FOUND.url}"]`);
+      expect(img).toBeTruthy();
+      return img!;
+    });
+    Object.defineProperties(large, { naturalWidth: { value: 400 }, naturalHeight: { value: 600 } });
+    fireEvent.load(large);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Use this cover' }));
+    await waitFor(() =>
+      expect(calls).toContain(`PATCH /ebooks/1 {"fields":{"coverAssetId":"${'f'.repeat(64)}"}}`),
+    );
+    expect(await screen.findByRole('button', { name: "Use the file's cover" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(calls).toContain('PATCH /ebooks/1 {"useFile":["coverAssetId"]}'));
   });
 
   it('on phones, switches between paper and digital', async () => {

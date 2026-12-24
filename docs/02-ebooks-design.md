@@ -1,6 +1,6 @@
 # Ebooks — design
 
-> Status (2026-12-24): **E0 (trial, §14; `apps/server/scripts/ebooks-trial.mjs`) and E1 (list on the web, §15) are done; E2 and E3 are not.** The sections below describe the whole feature. The open decisions are in §12. Claims about Google come from its documentation (§13) or from that trial.
+> Status (2026-12-24): **E0 (trial, §14; `apps/server/scripts/ebooks-trial.mjs`), E1 (list on the web, §15) and E2 (data, covers and corrections, §16) are done; E3 (Android) is not.** The sections below describe the whole feature. The open decisions are in §12. Claims about Google come from its documentation (§13) or from that trial.
 
 ## 1. Goal
 
@@ -177,7 +177,7 @@ EbookFile  (server only, not synced)
 |---|---|---|
 | **E0 · Trial ✔** | The owner creates the service account and shares a folder; a script lists it, tries the partial EPUB read and a PDF thumbnail | Done 2026-12-24 (§14) |
 | **E1 · List ✔** | Token source, scan, grouping, tables, API, web section, names from the files | Adding, renaming, moving and deleting in Drive show up after Refresh; an unshared folder removes nothing |
-| **E2 · Data and covers** | OPF, EPUB, thumbnails, corrections, cover search | A correction survives a scan; an EPUB is read without downloading it whole |
+| **E2 · Data and covers ✔** | OPF, EPUB, thumbnails, corrections, cover search | A correction survives a scan; an EPUB is read without downloading it whole |
 | **E3 · Android** | Sync, switch, list, details, edits | The list works in airplane mode; an offline edit reaches the server once |
 
 Each phase is its own pull request. E1 is already useful alone.
@@ -234,7 +234,7 @@ With the owner's folder, a service account without roles and the folder shared a
 
 Server: `apps/server/src/ebooks/` (`drive.ts` reads the folder, `names.ts` and `group.ts` turn files into books, `service.ts` keeps the list, `routes.ts`). Web: `pages/Ebooks.tsx` and `pages/EbookFolder.tsx`.
 
-**Different from the sections above, for now**
+**Different from the sections above when E1 was finished** (§16 has what changed since)
 
 - Ebooks are not in the change log, the sync, `openapi.yaml` or the export: that arrives with E3, when something consumes them. They are in the database, so the snapshots include them, but a change in the list alone does not trigger a Drive backup: the list can be rebuilt from the folder.
 - No editing, favorites, notes, hiding, metadata from inside the files or real covers (E2). The covers are the generated ones.
@@ -251,3 +251,25 @@ Server: `apps/server/src/ebooks/` (`drive.ts` reads the folder, `names.ts` and `
 - `GOOGLE_SERVICE_ACCOUNT_KEY` also accepts the path of the key file. The server refuses to start with an invalid key, without quoting it.
 
 **With the owner's folder**: 389 files became 381 books (8 in two formats) from 147 authors, in under two seconds; 3 have no author in their name.
+
+## 16. What E2 does
+
+Server: `epub.ts` (reads an EPUB in pieces), `reader.ts` (one file: data and cover), `describe.ts` (a book out of its files). `service.ts` reads the pending files after each look. Web: `pages/EbookEdit.tsx`.
+
+**Different from §4 to §8**
+
+- **The file name comes before the title inside the EPUB.** In a sample of 72 of the owner's EPUBs the titles differed in 5, and the name was better in all of them: the inside loses accents, marks and subtitles. The inside gives the title only when the name does not follow `Author - Title`, and completes the authors: none in the name, a surname alone (`Dickens`), or a compound surname that looked like two people.
+- **No genres.** Few files have them and they are loose keywords.
+- **The language is left empty when it cannot be right.** About 50 of the owner's 356 EPUBs declare a wrong one (*Crimen y castigo* in English, *El idiota* in Arabic). A language from outside the Iberian Peninsula is dropped when the ISBN is Spanish or the title has Spanish words. A few wrong ones remain.
+- PDFs give only their first page as a cover, and not when it is blank. Audiobooks and the other formats have no cover of their own: the cover search is there for them.
+- Corrections are sent without `baseVersion`: `PATCH /ebooks/{id}` takes `fields` (corrections, field by field; the last one wins) and `useFile` (fields that go back to the files). Conflicts between devices arrive with the change log, in E3.
+- Not there yet: favorites, notes, hiding, "Also on paper", Calibre folders and covers next to the files.
+
+**Details**
+
+- Three files are read at the same time. A file is read again only when its content changes, not when it is renamed, moved or uploaded again unchanged.
+- A broken file keeps the data of its name and is not tried again. When Google fails, the files stay pending and the server goes on half an hour later, or after the next look.
+- Limits: 8 MB for the zip index, 4 MB for each XML file and 15 MB for a cover, also once inflated. XML goes through `saxes`, which does not expand entities or load anything; a cover must be a JPEG, PNG, GIF or WebP, never an SVG.
+- Covers are ordinary assets, so the Drive backup copies them too. The export does not include them, as it does not include the ebooks.
+
+**With the owner's folder**: 383 files read in about eleven minutes, none failed. 369 of the 381 books have a cover (53 MB with their thumbnails), 327 an ISBN and none is left without an author. Of the 12 without a cover, 4 are EPUBs of 5 to 52 KB without their pictures (the two that were opened have no text either), 4 are PDFs with a blank first page or no thumbnail, and 4 are only audiobooks.
