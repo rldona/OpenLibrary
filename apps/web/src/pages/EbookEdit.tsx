@@ -9,6 +9,7 @@ import {
   type EbookDTO,
   type EbookField,
   type EbookFields,
+  type EbookMarks,
   type EbookPatch,
 } from '@openlibrary/contracts/client';
 import { api, coverUrl, errorText } from '../api';
@@ -18,7 +19,7 @@ import { LanguageSelect, useFieldError } from '../components/fields';
 import { useToast } from '../components/snackbar';
 import { BusyLabel } from '../components/states';
 import { splitList } from '../lib/format';
-import { keys } from '../lib/queries';
+import { invalidateEbooks, keys } from '../lib/queries';
 import { useI18n } from '../i18n';
 
 /** Saves the correction and refreshes the panel and the list. */
@@ -27,7 +28,9 @@ function useSaveEbook() {
   return async (id: string, patch: EbookPatch) => {
     const after = await api.patchEbook(id, patch);
     qc.setQueryData([...keys.ebooks, 'one', id], after);
-    void qc.invalidateQueries({ queryKey: keys.ebooks });
+    invalidateEbooks(qc);
+    // The header counts the books on show.
+    if (patch.fields?.hidden !== undefined) void qc.invalidateQueries({ queryKey: keys.ebookSource });
     return after;
   };
 }
@@ -218,6 +221,36 @@ export function EbookForm({ book, onClose }: { book: EbookDTO; onClose: () => vo
       )}
     </Modal>
   );
+}
+
+/** The owner's marks. Each answers whether it was saved; if not, the reason is on screen. */
+export function useEbookMarks() {
+  const { t } = useI18n();
+  const toast = useToast();
+  const save = useSaveEbook();
+
+  async function set(id: string, fields: Partial<EbookMarks>): Promise<boolean> {
+    try {
+      await save(id, { fields });
+      return true;
+    } catch (e) {
+      toast(errorText(e, t), { kind: 'error' });
+      return false;
+    }
+  }
+  return {
+    favorite: (b: EbookDTO) => set(b.id, { favorite: !b.favorite }),
+    notes: (b: EbookDTO, notes: string) => set(b.id, { notes }),
+    /** Hides it, or shows it again; both can be undone. */
+    hidden: async (b: EbookDTO) => {
+      const ok = await set(b.id, { hidden: !b.hidden });
+      if (ok)
+        toast(t(b.hidden ? 'ebooks.shown' : 'ebooks.hiddenDone', { title: b.title }), {
+          action: { label: t('common.undo'), onAction: () => void set(b.id, { hidden: b.hidden }) },
+        });
+      return ok;
+    },
+  };
 }
 
 /** Changes the cover for one found on the Internet, or goes back to the file's; both can be undone. */

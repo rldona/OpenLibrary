@@ -372,6 +372,22 @@ class OfflineWritesTest {
     }
 
     @Test
+    fun onlyWorksWithACopyLeftCountAsOnPaper() = runBlocking {
+        assertEquals(listOf("w1"), db.ebooks().paperBooks().first().map { it.workId })
+        writes.retireCopy(copyC1(), "gifted")
+        assertEquals(emptyList<String>(), db.ebooks().paperBooks().first().map { it.workId })
+    }
+
+    @Test
+    fun marksOnAnEbookAreNotCorrections() = runBlocking {
+        writes.editEbook(db.ebooks().byId("b1")!!, buildJsonObject { put("favorite", true); put("hidden", true); put("notes", "Para el tren") })
+        val b = db.ebooks().byId("b1")!!
+        assertTrue(b.favorite && b.hidden)
+        assertEquals("Para el tren", b.notes)
+        assertEquals(listOf("series"), b.ownerFields)
+    }
+
+    @Test
     fun anEbooksCorrectionIsDroppedWithUseFile() = runBlocking {
         writes.useFileData(db.ebooks().byId("b1")!!, listOf("series"))
         // The value stays until the server says what the file has.

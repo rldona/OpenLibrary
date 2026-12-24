@@ -1,8 +1,8 @@
 {
-  "ceremonyId": "c8232bb4-2d52-415c-8445-cc4ff60bf602",
+  "ceremonyId": "fab13ed2-d71b-400e-b148-34209e22e832",
   "options": {
     "rpId": "biblioteca.test",
-    "challenge": "vPX05WYYpUOTTOKfPeLudavTKR0UCNkvaEoJvtsDxu0",
+    "challenge": "0LE6dMf1YUsCrsIiGDsJYoH9niR5goWkVZWbsAcSz_4",
     "allowCredentials": [],
     "timeout": 300000,
     "userVerification": "required"

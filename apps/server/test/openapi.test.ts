@@ -27,6 +27,7 @@ const FIXTURE_SCHEMAS = {
   'push.json': 'SyncPushResponse',
   'lookup.json': 'LookupResult',
   'search.json': 'MetadataSearchResult',
+  'covers.json': 'CoverSearchResult',
   'asset.json': 'Asset',
   'stats.json': 'Stats',
   'auth-methods.json': 'AuthMethods',
@@ -193,7 +194,9 @@ describe('openapi.yaml', () => {
     expect((snap.body.copies as unknown[]).length).toBe(2);
 
     await web.patch(`/works/${book.body.work.id}`, { baseVersion: 1, fields: { subtitle: 'Nivola' } });
-    await web.patch(`/ebooks/${ebook}`, { fields: { publisher: 'Alianza' } });
+    await web.patch(`/ebooks/${ebook}`, {
+      fields: { publisher: 'Alianza', favorite: true, notes: 'Sin leer' },
+    });
     await web.del(`/editions/${other.body.editions[0].id}`);
     await web.del(`/quotes/${doomed.body.quotes.find((q: { text: string }) => q.text === 'Borrar').id}`);
     expect((await web.del(`/wishlist/${unwanted.body.id}`)).status).toBe(204);
@@ -308,6 +311,18 @@ describe('openapi.yaml', () => {
           });
         }
       }
+      if (url.startsWith('https://itunes.apple.com/search?')) {
+        return Response.json({
+          results: [
+            {
+              trackName: 'Existe la suerte',
+              artistName: 'Nassim Nicholas Taleb',
+              releaseDate: '2015-01-13T08:00:00Z',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Publication/x.jpg/100x100bb.jpg',
+            },
+          ],
+        });
+      }
       if (url.startsWith('https://covers.openlibrary.org/')) {
         return new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } });
       }
@@ -337,6 +352,14 @@ describe('openapi.yaml', () => {
     expect(search.statusCode).toBe(200);
     expectSchema('MetadataSearchResult', search.json());
 
+    const covers = await app.inject({
+      url: `/api/v1/lookup/covers?title=Existe%20la%20suerte&author=Nassim%20Nicholas%20Taleb&isbn=${isbn}&language=es`,
+      headers: auth,
+    });
+    expect(covers.statusCode).toBe(200);
+    expect(covers.json().candidates.length).toBeGreaterThan(2);
+    expectSchema('CoverSearchResult', covers.json());
+
     const upload = await app.inject({
       method: 'POST',
       url: '/api/v1/assets',
@@ -357,6 +380,7 @@ describe('openapi.yaml', () => {
     writeFixtures({
       'lookup.json': lookup.json(),
       'search.json': search.json(),
+      'covers.json': covers.json(),
       'asset.json': upload.json(),
     });
   });

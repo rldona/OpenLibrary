@@ -9,8 +9,8 @@ import { useToast } from '../components/snackbar';
 import { ErrorState, LoadingState } from '../components/states';
 import { useDocumentTitle } from '../lib/title';
 import { fmtDate, fmtPrice, langName } from '../lib/format';
-import { useInvalidate, useLocations, useWork, shortPath } from '../lib/queries';
-import { closeBook, openBook, setParams, useLocation } from '../lib/router';
+import { useDigital, useInvalidate, useLocations, useWork, shortPath } from '../lib/queries';
+import { closeBook, navigate, openBook, setParams, useLocation } from '../lib/router';
 import { useI18n } from '../i18n';
 import { QuotesSection } from './QuotesSection';
 import { ReadingSection } from './ReadingSection';
@@ -28,6 +28,7 @@ export function BookDrawer(actions: DrawerActions) {
   const { params } = useLocation();
   const workId = params.get('book');
   const work = useWork(workId);
+  const digital = useDigital(workId);
   const locs = useLocations();
   const toast = useToast();
   const invalidate = useInvalidate();
@@ -290,6 +291,30 @@ export function BookDrawer(actions: DrawerActions) {
               </details>
             )}
           </section>
+
+          {!!digital.data?.items.length && (
+            <section className="sec">
+              <h3>{t('ebooks.alsoDigital')}</h3>
+              <ul className="list">
+                {digital.data.items.map((b) => (
+                  <li key={b.id}>
+                    <span>
+                      <b>{b.title}</b>{' '}
+                      <span className="muted small">
+                        {b.formats.map((f) => f.format.toUpperCase()).join(' · ')}
+                      </span>
+                    </span>
+                    <button
+                      className="btn sm"
+                      onClick={() => navigate(`/ebooks?ebook=${encodeURIComponent(b.id)}`)}
+                    >
+                      {t('ebooks.seeDigital')}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section className="sec muted small">
             <button className="btn sm ghost danger" onClick={() => setDeleting(ed)}>

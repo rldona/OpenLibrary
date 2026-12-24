@@ -1,6 +1,7 @@
 package io.github.rldona.openlibrary
 
 import io.github.rldona.openlibrary.network.Asset
+import io.github.rldona.openlibrary.network.CoverSearchResult
 import io.github.rldona.openlibrary.network.LookupResult
 import io.github.rldona.openlibrary.network.SyncPullPage
 import io.github.rldona.openlibrary.network.SyncPushResponse
@@ -35,7 +36,7 @@ class SyncContractTest {
     fun pullFixtureDecodes() {
         val p = strict.decodeFromString<SyncPullPage>(fixture("pull.json"))
         assertTrue(p.deleted.isNotEmpty())
-        assertTrue(p.ebooks.single().publisher == "Alianza")
+        assertTrue(p.ebooks.single().let { it.publisher == "Alianza" && it.favorite && !it.hidden && it.notes == "Sin leer" })
         assertTrue(p.cursor > 0)
     }
 
@@ -59,5 +60,7 @@ class SyncContractTest {
         val l = strict.decodeFromString<LookupResult>(fixture("lookup.json"))
         assertTrue(l.found && l.proposal!!.authors.isNotEmpty())
         assertTrue(strict.decodeFromString<Asset>(fixture("asset.json")).id.length == 64)
+        val covers = strict.decodeFromString<CoverSearchResult>(fixture("covers.json"))
+        assertTrue(covers.candidates.isNotEmpty() && covers.errors.isNotEmpty())
     }
 }

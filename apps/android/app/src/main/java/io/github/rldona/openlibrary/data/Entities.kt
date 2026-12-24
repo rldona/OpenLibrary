@@ -175,7 +175,16 @@ data class EbookEntity(
     val addedAt: String,
     val createdAt: String,
     val updatedAt: String,
-)
+    /** The owner's marks ([MARKS]): never listed as corrections. */
+    @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
+    /** Out of the list; the file stays in Drive. */
+    @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
+    @ColumnInfo(defaultValue = "") val notes: String = "",
+) {
+    companion object {
+        val MARKS = setOf("favorite", "hidden", "notes")
+    }
+}
 
 /** Full-text index, one row per edition: folded title, authors, ISBN, publisher, subjects and locations. */
 @Fts4(notIndexed = ["editionId"])
@@ -224,5 +233,5 @@ data class SyncStateEntity(
     @ColumnInfo(defaultValue = "0") val format: Int = SYNC_FORMAT,
 )
 
-/** 1: catalog (F2); 2: + reading sessions and wishes; 3: + quotes (F4); 4: + favorite on works; 5: + ebooks. Bump it when a synced field/entity is added. */
-const val SYNC_FORMAT = 5
+/** 1: catalog (F2); 2: + reading sessions and wishes; 3: + quotes (F4); 4: + favorite on works; 5: + ebooks; 6: + favorite, hidden and notes on ebooks. Bump it when a synced field/entity is added. */
+const val SYNC_FORMAT = 6

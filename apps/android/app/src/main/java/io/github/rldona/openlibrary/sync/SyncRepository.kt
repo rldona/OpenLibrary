@@ -333,7 +333,7 @@ private fun SyncQuote.toEntity() = QuoteEntity(id, version, workId, copyId, text
 private fun SyncEbook.toEntity() =
     EbookEntity(
         id, version, title, subtitle, authors, series, seriesIndex, publisher, publishedYear, language, isbn13,
-        coverAssetId, ownerFields, formats, folderPath, addedAt, createdAt, updatedAt,
+        coverAssetId, ownerFields, formats, folderPath, addedAt, createdAt, updatedAt, favorite, hidden, notes,
     )
 
 private fun SyncLocation.toEntity() =

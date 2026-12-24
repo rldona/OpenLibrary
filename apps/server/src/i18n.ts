@@ -118,6 +118,7 @@ const SERVER: Record<Lang, Dict> = {
     'import.codeTaken': 'Code {code} is already used: it got {newCode}.',
     'import.notANumber': 'Not a number: {value}.',
     'import.imageInvalid': 'Not a usable image.',
+    'import.ebookWithoutFiles': 'None of its files is an ebook.',
     'import.discardedWishSkipped': 'A discarded wish: skipped (discarded wishes are deleted now).',
     // backups to Google Drive
     'errors.driveNotConfigured':
@@ -249,6 +250,7 @@ const SERVER: Record<Lang, Dict> = {
     'import.codeTaken': 'El código {code} ya está en uso: se le asigna {newCode}.',
     'import.notANumber': 'No es un número: {value}.',
     'import.imageInvalid': 'No es una imagen utilizable.',
+    'import.ebookWithoutFiles': 'Ninguno de sus archivos es un ebook.',
     'import.discardedWishSkipped':
       'Un deseo descartado: se omite (ahora los deseos descartados se eliminan).',
     'errors.driveNotConfigured':

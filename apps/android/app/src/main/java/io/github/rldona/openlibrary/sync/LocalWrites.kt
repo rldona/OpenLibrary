@@ -154,7 +154,7 @@ class LocalWrites(
     suspend fun deleteQuote(quote: QuoteEntity) = enqueue(Op.QuoteDelete(uuidv7(), quote.id))
 
     // ---------------- Ebooks ----------------
-    /** Corrects an ebook: only what changed; the files never overwrite it again. */
+    /** Corrects an ebook, or marks it (favorite, hidden, notes): only what changed; the files never overwrite it again. */
     suspend fun editEbook(book: EbookEntity, fields: JsonObject, coverPhoto: String? = null) {
         if (coverPhoto != null) outbox.addUpload(PendingUploadEntity(coverPhoto, now()))
         enqueue(Op.EbookUpdate(uuidv7(), book.id, EbookPatch(baseOf(book.version), fields)))
@@ -275,7 +275,7 @@ class LocalWrites(
                 is Op.WishUpdate -> c.wishById(op.id)?.let { d.upsertWishes(listOf(patched(it, op.patch.fields, WishEntity.serializer()))) }
                 is Op.WishDelete -> d.deleteWishes(listOf(op.id))
                 is Op.EbookUpdate -> db.ebooks().byId(op.id)?.let { b ->
-                    val own = (b.ownerFields + op.patch.fields.keys).distinct() - op.ebookPatch.useFile.orEmpty().toSet()
+                    val own = (b.ownerFields + (op.patch.fields.keys - EbookEntity.MARKS)).distinct() - op.ebookPatch.useFile.orEmpty().toSet()
                     db.ebooks().upsert(listOf(patched(b, op.patch.fields, EbookEntity.serializer()).copy(ownerFields = own)))
                 }
                 is Op.ReadingUpdate -> c.readingById(op.id)?.let { r ->

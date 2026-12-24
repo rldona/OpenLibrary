@@ -23,6 +23,7 @@ const base: EbookSource = {
   lastError: null,
   unread: 0,
   total: 2,
+  hidden: 0,
   pendingRemoval: null,
 };
 const book = (id: string, title: string, format: string, kind: 'ebook' | 'audiobook'): EbookDTO => ({
@@ -31,9 +32,11 @@ const book = (id: string, title: string, format: string, kind: 'ebook' | 'audiob
   authors: ['George Orwell'],
   ...{ subtitle: null, series: null, seriesIndex: null, language: 'es', publisher: 'RBA' },
   ...{ publishedYear: 2013, isbn13: '9788437604947', coverAssetId: null, ownerFields: [] },
+  ...{ favorite: false, hidden: false, notes: '' },
   formats: [{ format, kind, size: 1_500_000, files: 1, link: `https://drive.google.com/file/d/${id}/view` }],
   folderPath: 'Novelas',
   addedAt: '2026-01-01T00:00:00.000Z',
+  paper: null,
 });
 const BOOKS = [book('1', '1984', 'epub', 'ebook'), book('2', 'Rebelión', 'm4b', 'audiobook')];
 
@@ -51,9 +54,12 @@ const FOUND: CoverCandidate = {
 };
 
 /** Fake server; `after` is the folder's status once something is asked to change. */
-function serve(source: Partial<EbookSource>, after: Partial<EbookSource> = {}) {
+function serve(
+  source: Partial<EbookSource>,
+  after: Partial<EbookSource> = {},
+  books = structuredClone(BOOKS),
+) {
   const calls: string[] = [];
-  const books = structuredClone(BOOKS);
   let now = { ...base, ...source };
   vi.stubGlobal(
     'fetch',
@@ -65,7 +71,7 @@ function serve(source: Partial<EbookSource>, after: Partial<EbookSource> = {}) {
       if (url.pathname === '/ebooks/source/folders') body = { items: [{ id: 'abc', name: 'Libros' }] };
       else if (url.pathname.startsWith('/ebooks/source')) {
         if (method !== 'GET') now = { ...now, ...after };
-        body = now;
+        body = { ...now, hidden: books.filter((b) => b.hidden).length };
       } else if (url.pathname === '/ebooks/facets')
         body = {
           kinds: [
@@ -73,10 +79,18 @@ function serve(source: Partial<EbookSource>, after: Partial<EbookSource> = {}) {
             { kind: 'audiobook', count: 1 },
           ],
           authors: [{ name: 'George Orwell', count: 2 }],
+          favorites: books.filter((b) => b.favorite).length,
+          hidden: books.filter((b) => b.hidden).length,
         };
       else if (url.pathname === '/ebooks') {
         const kind = url.searchParams.get('kind');
-        const items = books.filter((b) => !kind || b.formats[0]!.kind === kind);
+        const on = (k: string) => url.searchParams.get(k) === 'true';
+        const items = books.filter(
+          (b) =>
+            (!kind || b.formats[0]!.kind === kind) &&
+            b.hidden === on('hidden') &&
+            (!on('favorite') || b.favorite),
+        );
         body = { items, total: items.length };
       } else if (url.pathname === '/lookup/covers') body = { candidates: [FOUND], errors: [] };
       else if (url.pathname === '/assets/fetch') body = { id: 'f'.repeat(64) };
@@ -225,6 +239,67 @@ describe('Ebooks', () => {
     expect(await screen.findByText('You corrected: Title, Author(s).')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: "Use the file's data" }));
     await waitFor(() => expect(calls).toContain('PATCH /ebooks/1 {"useFile":["title","authors"]}'));
+  });
+
+  it('marks favorites, from the cover and the panel, and lists them', async () => {
+    const calls = serve({});
+    renderPage();
+    const hearts = await screen.findAllByRole('button', { name: 'Add to favorites' });
+    expect(hearts).toHaveLength(2);
+    fireEvent.click(hearts[0]!);
+    await waitFor(() => expect(calls).toContain('PATCH /ebooks/1 {"fields":{"favorite":true}}'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Favorites 1' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Rebelión/ })).toBeNull());
+    expect(await axeViolations(screen.getByRole('main'))).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /1984/ }));
+    const panel = await screen.findByRole('dialog', { name: '1984' });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Remove from favorites' }));
+    await waitFor(() => expect(calls).toContain('PATCH /ebooks/1 {"fields":{"favorite":false}}'));
+  });
+
+  it('says which books are also on paper and goes to them', async () => {
+    serve({}, {}, [{ ...BOOKS[0]!, paper: 'w1' }, BOOKS[1]!]);
+    renderPage();
+    const card = await screen.findByRole('button', { name: /1984/ });
+    expect(within(card).getByText('Paper')).toBeTruthy();
+    expect(within(screen.getByRole('button', { name: /Rebelión/ })).queryByText('Paper')).toBeNull();
+    fireEvent.click(card);
+    const panel = await screen.findByRole('dialog', { name: '1984' });
+    expect(within(panel).getByText('Also on paper')).toBeTruthy();
+    expect(await axeViolations(panel)).toEqual([]);
+    fireEvent.click(within(panel).getByRole('button', { name: 'See the book' }));
+    expect(location.pathname + location.search).toBe('/?book=w1');
+  });
+
+  it('keeps notes', async () => {
+    const calls = serve({});
+    history.replaceState(null, '', '/ebooks?ebook=1');
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit notes' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Notes' }), { target: { value: ' Prestado ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls).toContain('PATCH /ebooks/1 {"fields":{"notes":"Prestado"}}'));
+    expect(await screen.findByText('Prestado')).toBeTruthy();
+  });
+
+  it('hides a book, undoes it, and shows the hidden ones', async () => {
+    const calls = serve({});
+    history.replaceState(null, '', '/ebooks?ebook=1');
+    renderPage();
+    const hide = async () =>
+      fireEvent.click(await screen.findByRole('button', { name: 'Hide from the list' }));
+    await hide();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /1984/ })).toBeNull());
+    expect(location.search).toBe('');
+    expect(await screen.findByText(/^1 book ·/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(calls).toContain('PATCH /ebooks/1 {"fields":{"hidden":false}}'));
+    fireEvent.click(await screen.findByRole('button', { name: /1984/ }));
+    await hide();
+    fireEvent.click(await screen.findByRole('button', { name: 'Hidden 1' }));
+    fireEvent.click(await screen.findByRole('button', { name: /1984/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show in the list' }));
+    await waitFor(() => expect(calls.filter((c) => c.endsWith('"hidden":false}}'))).toHaveLength(2));
   });
 
   it('changes the cover for one found online, and undoes it', async () => {

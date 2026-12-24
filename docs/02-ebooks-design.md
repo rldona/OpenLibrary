@@ -1,6 +1,6 @@
 # Ebooks — design
 
-> Status (2026-12-24): **E0 (trial, §14; `apps/server/scripts/ebooks-trial.mjs`), E1 (list on the web, §15), E2 (data, covers and corrections, §16) and E3 (sync and Android, §17) are done.** The sections below describe the whole feature. The open decisions are in §12. Claims about Google come from its documentation (§13) or from that trial.
+> Status (2026-12-24): **E0 (trial, §14; `apps/server/scripts/ebooks-trial.mjs`), E1 (list on the web, §15), E2 (data, covers and corrections, §16), E3 (sync and Android, §17) and the owner's marks (favorites, notes and hiding, §18) and "Also on paper" (§19) are done.** The sections below describe the whole feature. The open decisions are in §12. Claims about Google come from its documentation (§13) or from that trial.
 
 ## 1. Goal
 
@@ -237,7 +237,7 @@ Server: `apps/server/src/ebooks/` (`drive.ts` reads the folder, `names.ts` and `
 **Different from the sections above when E1 was finished** (§16 and §17 have what changed since)
 
 - Ebooks are not in the change log, the sync, `openapi.yaml` or the export: that arrives with E3, when something consumes them. They are in the database, so the snapshots include them, but a change in the list alone does not trigger a Drive backup: the list can be rebuilt from the folder.
-- No editing, favorites, notes, hiding, metadata from inside the files or real covers (E2). The covers are the generated ones.
+- No editing, metadata from inside the files or real covers (E2); no favorites, notes or hiding (§18). The covers are the generated ones.
 - Grouping rules 1 and 2 (Calibre, audio folders) are not there: the owner's folder has no such case (D2). Each audio file is a book.
 - `GET /ebooks/facets` gives the kinds and authors with their counts, like `/library/facets`.
 - The list is filtered and sorted in memory: a few thousand short rows.
@@ -263,7 +263,7 @@ Server: `epub.ts` (reads an EPUB in pieces), `reader.ts` (one file: data and cov
 - **The language is left empty when it cannot be right.** About 50 of the owner's 356 EPUBs declare a wrong one (*Crimen y castigo* in English, *El idiota* in Arabic). A language from outside the Iberian Peninsula is dropped when the ISBN is Spanish or the title has Spanish words. A few wrong ones remain.
 - PDFs give only their first page as a cover, and not when it is blank. Audiobooks and the other formats have no cover of their own: the cover search is there for them.
 - Corrections are sent without `baseVersion`: `PATCH /ebooks/{id}` takes `fields` (corrections, field by field; the last one wins) and `useFile` (fields that go back to the files). Conflicts between devices came with the change log, in E3 (§17).
-- Not there yet: favorites, notes, hiding, "Also on paper", Calibre folders and covers next to the files.
+- Not there yet: "Also on paper" (§19), Calibre folders and covers next to the files.
 
 **Details**
 
@@ -294,4 +294,63 @@ Server: ebooks are in the change log, `/sync/snapshot`, `/sync/pull` and `openap
 - The form sends only the fields that changed, because each one sent becomes a correction. A cover can be a photo or come from the gallery; looking for one online stays on the web.
 - A cover that finishes downloading is drawn at once on every screen (`CoverStore.has`): before, it appeared only when the screen was opened again.
 
-Not there yet: favorites, notes, hiding, "Also on paper", the digital line in the statistics, the export and the demo data.
+Not there yet: "Also on paper" (§19), the digital line in the statistics (§20), the export (§21) and the demo data (§22).
+
+## 18. Favorites, notes and hiding
+
+Three marks per ebook: `favorite`, `hidden` and `notes` (up to 5,000 characters). They travel like a correction, in the `fields` of `PATCH /ebooks/{id}` and of `ebook.update`, and conflict like one, but they are not corrections: no file says anything about them, so they are never listed in `ownerFields` and `useFile` does not accept them. Migration `0015_ebook_marks`, Room schema 9, `SYNC_FORMAT` 6.
+
+- **Hiding only takes a book out of the lists.** The file stays in Drive, and the book stays in the sync and in the details. `GET /ebooks` leaves hidden books out; `hidden=true` lists only them. A search does not find them, and the count of the section does not include them.
+- The "Hidden" filter appears once there is a hidden book. It is another list, with its own formats and authors, so the other filters start again.
+- Hiding, and showing again, can be undone from the message that confirms it.
+- Favorites are a filter of this section; the "Favorites" page of the web is still only for books on paper.
+- On the covers, the web shows the heart always, as a button; Android shows it only on favorites, as in the library. The list rows and the details toggle it on both.
+- A book missing from Drive keeps its marks and gets them back if the file returns within 30 days. After that it is deleted (§3), and its marks with it.
+
+**Covers after a power cut (Android).** `CoverStore` renamed a downloaded cover before its bytes were on disk, so losing power at that moment left an empty file, and the cover stayed blank for good. Now the file is synced to disk first, and an empty one counts as missing, so the next sync downloads it again.
+
+## 19. Also on paper
+
+Tells which ebooks are also a book of the library, and goes from one to the other. As §6 says, it is calculated each time and never stored, so it follows every correction and every copy.
+
+An ebook is also a work of the library when the work has a copy that has not been retired and either:
+
+- one of its editions has the ebook's **ISBN**, or
+- the **title and an author** are the same. Accents, case and punctuation do not count. The subtitle may be inside the title or missing on one side, but two different subtitles are two books. For the author, the first one of either has to be among the other's, whatever the order of the words and without initials.
+
+It prefers missing a match to inventing one: "Los enemigos del comercio II" is not "Los enemigos del comercio", and a title without an author is not enough. A match that is missing is fixed by correcting the title, the author or the ISBN of either book. A wrong one cannot be dismissed.
+
+- **Server** (`ebooks/paper.ts`): `paper` in every ebook (the work's id, or null; the ISBN's work first if there are several) and `GET /ebooks?work={id}`, the ebooks of a work without the hidden ones. `paper` is not in the sync.
+- **Android** (`core/Paper.kt`) calculates the same from its own copy, offline. Both are checked with the same cases, `packages/contracts/fixtures/paper-match.json`: change the rules in both, and add the case there.
+- The ebook lists say "Paper" next to the formats, and the details have "Also on paper". A book on paper says "Also digital" in its details only: the library's covers already carry the heart, the rating and the copies.
+
+## 20. The digital line in the statistics
+
+"381 digital books", with how many there are of each kind and how many are also on paper (§19), and a way into the ebooks. It is apart: no figure of the books on paper changes (ER4).
+
+- `GET /stats` has `digital`: `books`, `kinds` and `alsoPaper`. Hidden ebooks, and those missing from Drive, do not count, so the total is the one of the section. A book with an EPUB and an audiobook is one book, and counts in both kinds.
+- Android calculates it offline from its own copy (`computeStats`); `StatsParityTest` checks it against the server's, on a library with a hidden ebook, a missing one and one whose paper copy was given away.
+- The web shows it inside the "Collection" card; Android, as a card of its own under the number of books, and tapping it opens all the ebooks, without the filters left on before. Without ebooks nothing is shown.
+
+## 21. Export and import
+
+`library.json` has an `ebooks` section and the zip carries their covers; the format version is still 1, because older servers ignore the section. The CSV does not have them: it is one row per copy.
+
+- **What is exported**: the books on the list and the hidden ones, not those missing from Drive. Each has its marks, its `corrections` (only the fields the owner corrected) and its `files`: Drive id, name, folder, size, MD5, link, dates and what was read inside. The other data (title, authors…) is there for whoever reads the file; the import works it out again from the files. Neither the key nor the chosen folder is exported, and the books themselves stay in Drive.
+- **Into an empty installation** the list comes back as it was, with the same ids, without a key and without reading Drive. Connecting the folder afterwards recognises every file, so nothing is downloaded again.
+- **Into a list that was made again** (other ids), a book is recognised by the Drive id of its files, or by their MD5 if they were uploaded again. It gets the corrections and marks it does not have; what the owner corrected since stays. The report counts these as "Completed" (`updated`).
+- **With the same id** it is already there and nothing changes, like any other record. So importing an old export does not undo what was changed later in the same list.
+- Two files with the same content may be two books. A book already matched or created in an import is not matched again by content.
+- A list that was deleted comes back under new ids, because phones have already been told that the old ones are gone.
+- Without its image (`library.json` on its own), a cover is left out with a warning and read again once the folder is connected.
+- Importing books that are not in the connected folder brings them in, and the next looks take them away as usual, asking first if they are many (§3).
+
+The covers of the wishes were missing from the zip; they are in it now.
+
+## 22. Demo data
+
+`demo-data en|es` also loads 12 ebooks (`src/demo.ts`), made to show what the section does: several formats of one book, the four kinds, a series, two favorites, notes, a file with a poor name corrected by hand, a hidden one, and two that are also on paper. They go in through `restore`, as if they came from an export.
+
+- Their files are not in any Drive, so they have no "Open in Drive" and no covers, and the section says that no folder is connected.
+- The command stops if there are ebooks already or a folder is connected, even with no books on paper: made-up ebooks never go into the owner's list. It loads everything or nothing.
+- Connecting a real folder afterwards takes them away like any other missing file; as they are more than ten, it asks first (§3).

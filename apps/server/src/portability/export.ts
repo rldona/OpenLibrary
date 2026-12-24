@@ -1,19 +1,22 @@
 /** Full export (zip with library.json and covers) and CSV export (one row per copy). */
 import fs from 'node:fs';
 import { Zip, ZipDeflate, ZipPassThrough, strToU8 } from 'fflate';
-import { isNull } from 'drizzle-orm';
+import { and, isNull } from 'drizzle-orm';
 import {
   CSV_COLUMNS,
   CSV_LIST_SEPARATOR,
   CSV_PATH_SEPARATOR,
   EXPORT_FORMAT,
   EXPORT_FORMAT_VERSION,
+  type EbookField,
   type LibraryExport,
 } from '@openlibrary/contracts';
 import type { Db } from '../db/client.js';
 import {
   assets,
   copies,
+  ebookFiles,
+  ebooks,
   editions,
   locations,
   quotes,
@@ -45,7 +48,41 @@ export class ExportService {
       const live = <T extends typeof works | typeof editions | typeof copies>(t: T) =>
         tx.select().from(t).where(isNull(t.deletedAt)).orderBy(t.id).all();
       const eds = live(editions).map(strip);
-      const used = new Set(eds.map((e) => e.coverAssetId).filter(Boolean));
+      const wishes = tx
+        .select()
+        .from(wishlistItems)
+        .where(isNull(wishlistItems.deletedAt))
+        .orderBy(wishlistItems.id)
+        .all()
+        .map(strip);
+      const files = tx
+        .select()
+        .from(ebookFiles)
+        .where(isNull(ebookFiles.goneAt))
+        .orderBy(ebookFiles.id)
+        .all();
+      const filesOf = new Map<string, typeof files>();
+      for (const f of files) filesOf.set(f.ebookId, [...(filesOf.get(f.ebookId) ?? []), f]);
+      const digital = tx
+        .select()
+        .from(ebooks)
+        .where(and(isNull(ebooks.deletedAt), isNull(ebooks.missingSince)))
+        .orderBy(ebooks.id)
+        .all()
+        .map(({ sortTitle: _a, sortAuthor: _b, missingSince: _m, formats: _f, folderPath: _p, ...b }) => {
+          const { ownerFields, ...book } = strip(b);
+          const corrections = Object.fromEntries(ownerFields.map((k: EbookField) => [k, book[k]]));
+          return {
+            ...book,
+            corrections,
+            files: (filesOf.get(b.id) ?? []).map(
+              ({ ebookId: _e, format: _o, kind: _k, absentSince: _s, goneAt: _g, ...f }) => f,
+            ),
+          };
+        });
+      const used = new Set(
+        [...eds, ...wishes, ...digital, ...digital.flatMap((b) => b.files)].map((r) => r.coverAssetId),
+      );
       return {
         format: EXPORT_FORMAT,
         format_version: EXPORT_FORMAT_VERSION,
@@ -69,13 +106,8 @@ export class ExportService {
           .all()
           .map(strip),
         quotes: tx.select().from(quotes).where(isNull(quotes.deletedAt)).orderBy(quotes.id).all().map(strip),
-        wishlist: tx
-          .select()
-          .from(wishlistItems)
-          .where(isNull(wishlistItems.deletedAt))
-          .orderBy(wishlistItems.id)
-          .all()
-          .map(strip),
+        wishlist: wishes,
+        ebooks: digital,
         assets: tx
           .select()
           .from(assets)
