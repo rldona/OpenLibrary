@@ -120,7 +120,6 @@ export async function buildApp(deps: {
     withGoogleBooksKey(deps.fetch ?? fetch, config.googleBooksKey),
     deps.now,
   );
-  const sync = new SyncService(db, catalog, deps.now);
 
   const app = Fastify({
     trustProxy: fastifyTrustProxy(config.trustProxy),
@@ -150,6 +149,7 @@ export async function buildApp(deps: {
     warn: (o, m) => app.log.warn(o, m),
   });
   app.decorate('ebooks', ebooks);
+  const sync = new SyncService(db, catalog, ebooks, deps.now);
   app.addHook('onClose', async () => ebooks.stop());
 
   app.decorateRequest('lang', 'en');

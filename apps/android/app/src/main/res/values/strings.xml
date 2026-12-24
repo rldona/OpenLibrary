@@ -293,6 +293,7 @@
     <string name="drawer_series">Series: {series}</string>
     <string name="ebooks_addedOn">Added to Drive</string>
     <string name="ebooks_allAuthors">All authors</string>
+    <string name="ebooks_anyFormat">All formats</string>
     <string name="ebooks_author">Author</string>
     <string name="ebooks_changeFolder">Change folder</string>
     <string name="ebooks_connect_connecting">Connecting…</string>
@@ -320,6 +321,7 @@
     <string name="ebooks_editHint">What you change here stays, even if the file says something else.</string>
     <string name="ebooks_emptyText">Add EPUB, PDF, audiobook or comic files to it in Google Drive and press \"Refresh\".</string>
     <string name="ebooks_emptyTitle">No books in the folder</string>
+    <string name="ebooks_fileDataPending">The file\'s data comes back with the next sync</string>
     <string name="ebooks_fileDataUsed">The book has the file\'s data again</string>
     <string name="ebooks_folder">Folder</string>
     <string name="ebooks_folderHint">Shared with {email}. The app only reads it.</string>
@@ -337,10 +339,14 @@
     <string name="ebooks_kindOne_ebook">Ebook</string>
     <string name="ebooks_kindOne_pdf">Document</string>
     <string name="ebooks_listKept">The list stays as it was.</string>
+    <string name="ebooks_noneText">Choose your Google Drive folder on the web, in \"Ebooks\". The list appears here with the next sync.</string>
+    <string name="ebooks_noneTitle">No ebooks yet</string>
     <string name="ebooks_notAvailable">Ebooks are not set up</string>
     <string name="ebooks_notAvailableText">The server needs the key of a Google service account (GOOGLE_SERVICE_ACCOUNT_KEY). The deployment guide explains how to create it.</string>
     <string name="ebooks_notConnected">No folder is connected, so this list is no longer updated.</string>
     <string name="ebooks_open">Open in Drive</string>
+    <string name="ebooks_openFailed">No app on this phone could open the link</string>
+    <string name="ebooks_openFormat">Open {format} in Drive</string>
     <string name="ebooks_panel">Ebook details</string>
     <string name="ebooks_paper">Paper</string>
     <string name="ebooks_paperOrDigital">Paper or digital</string>

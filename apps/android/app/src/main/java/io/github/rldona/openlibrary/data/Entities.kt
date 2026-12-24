@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.Fts4
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import io.github.rldona.openlibrary.network.EbookFormat
 import kotlinx.serialization.Serializable
 
 /*
@@ -149,6 +150,33 @@ data class QuoteEntity(
     val updatedAt: String,
 )
 
+/**
+ * An electronic book of the Drive folder. The server adds, changes and removes them; the phone only corrects
+ * their data, and [ownerFields] says which ones the owner corrected.
+ */
+@Serializable
+@Entity(tableName = "ebooks")
+data class EbookEntity(
+    @PrimaryKey val id: String,
+    val version: Int,
+    val title: String,
+    val subtitle: String?,
+    val authors: List<String>,
+    val series: String?,
+    val seriesIndex: Double?,
+    val publisher: String?,
+    val publishedYear: Int?,
+    val language: String?,
+    val isbn13: String?,
+    val coverAssetId: String?,
+    val ownerFields: List<String>,
+    val formats: List<EbookFormat>,
+    val folderPath: String,
+    val addedAt: String,
+    val createdAt: String,
+    val updatedAt: String,
+)
+
 /** Full-text index, one row per edition: folded title, authors, ISBN, publisher, subjects and locations. */
 @Fts4(notIndexed = ["editionId"])
 @Entity(tableName = "book_fts")
@@ -196,5 +224,5 @@ data class SyncStateEntity(
     @ColumnInfo(defaultValue = "0") val format: Int = SYNC_FORMAT,
 )
 
-/** 1: catalog (F2); 2: + reading sessions and wishes; 3: + quotes (F4); 4: + favorite on works. Bump it when a synced field/entity is added. */
-const val SYNC_FORMAT = 4
+/** 1: catalog (F2); 2: + reading sessions and wishes; 3: + quotes (F4); 4: + favorite on works; 5: + ebooks. Bump it when a synced field/entity is added. */
+const val SYNC_FORMAT = 5

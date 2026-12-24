@@ -37,14 +37,18 @@ const EbookFields = z.object({
 });
 export type EbookFields = z.infer<typeof EbookFields>;
 export type EbookField = keyof EbookFields;
+const useFile = z.array(z.enum(Object.keys(EbookFields.shape) as [EbookField, ...EbookField[]])).default([]);
 /**
  * `fields`: corrections, which the files never overwrite again. `useFile`: fields that go back to what the
- * files say. Without `baseVersion`: only the owner edits, and each field is sent only when it changes.
+ * files say. Without `baseVersion` (the web, always online) the last correction wins.
  */
 export const EbookPatch = z.object({
+  baseVersion: z.number().int().min(1).optional(),
   fields: patchOf(EbookFields).shape.fields.default({}),
-  useFile: z.array(z.enum(Object.keys(EbookFields.shape) as [EbookField, ...EbookField[]])).default([]),
+  useFile,
 });
+/** The same from a device, which may have been offline (sync op `ebook.update`). */
+export const EbookOpPatch = patchOf(EbookFields).extend({ useFile });
 export type EbookPatch = z.input<typeof EbookPatch>;
 
 export type EbookDTO = EbookFields & {

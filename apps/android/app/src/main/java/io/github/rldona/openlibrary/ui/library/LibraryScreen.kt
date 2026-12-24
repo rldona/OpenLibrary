@@ -1,5 +1,6 @@
 package io.github.rldona.openlibrary.ui.library
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -353,6 +354,8 @@ fun LibraryScreen(
     onReview: () -> Unit,
     /** "Place" on the not-placed notice: the books without a place, to give them one. */
     onPlace: () -> Unit = {},
+    /** The "Paper | Digital" switch, over the search bar; it hides with it. */
+    switch: (@Composable () -> Unit)? = null,
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     if (adding) {
@@ -438,6 +441,7 @@ fun LibraryScreen(
                 label = "header",
             )
             Column(Modifier.background(header).statusBarsPadding()) {
+                switch?.let { AnimatedVisibility(!scrolled) { it() } }
                 AppBarWithSearch(
                     state = searchState,
                     inputField = inputField,
@@ -525,7 +529,7 @@ fun LibraryScreen(
 }
 
 /** The sort labels, shared with the web ("Title A→Z"…). */
-private val SORT_LABELS = listOf(
+internal val SORT_LABELS = listOf(
     LibrarySort.Title to R.string.library_sort_title,
     LibrarySort.Author to R.string.library_sort_author,
     LibrarySort.Added to R.string.library_sort_added,
@@ -533,7 +537,7 @@ private val SORT_LABELS = listOf(
 
 /** One button for how the books look (covers or list) and their order; the order is remembered on this phone. */
 @Composable
-private fun ViewSortMenu(grid: Boolean, onGrid: (Boolean) -> Unit, sort: LibrarySort, onSort: (LibrarySort) -> Unit) {
+internal fun ViewSortMenu(grid: Boolean, onGrid: (Boolean) -> Unit, sort: LibrarySort, onSort: (LibrarySort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -626,20 +630,21 @@ private fun Filters(state: LibraryState, vm: LibraryViewModel) {
 
 /**
  * Lays its children out in one row as wide as the screen, never wider. Each child asks for its natural
- * width; when they all fit, the space left over is shared by every child but the first (the heart), and
+ * width; when they all fit, the space left over is shared by every child ([iconFirst]: but the first), and
  * when they do not, only the widest ones shrink, to the same width, so short labels stay whole.
  */
 @Composable
-private fun FitRow(gap: Dp, content: @Composable () -> Unit) {
+internal fun FitRow(gap: Dp, iconFirst: Boolean = true, content: @Composable () -> Unit) {
     Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
         val space = gap.roundToPx()
         val total = constraints.maxWidth
         val available = (total - space * (measurables.size - 1)).coerceAtLeast(0)
         val natural = measurables.map { it.maxIntrinsicWidth(constraints.maxHeight) }
         val widths = if (natural.sum() <= available) {
-            val growing = (measurables.size - 1).coerceAtLeast(1)
+            val fixed = if (iconFirst && measurables.size > 1) 1 else 0
+            val growing = (measurables.size - fixed).coerceAtLeast(1)
             val extra = (available - natural.sum()) / growing
-            natural.mapIndexed { i, w -> if (i == 0 && measurables.size > 1) w else w + extra }
+            natural.mapIndexed { i, w -> if (i < fixed) w else w + extra }
         } else {
             // The largest cap c with sum(min(w, c)) <= available.
             val sorted = natural.sorted()
@@ -666,7 +671,7 @@ private fun FitRow(gap: Dp, content: @Composable () -> Unit) {
 
 /** A dropdown chip's label: the text, cut with "…" when the chip is narrow, and the arrow at the end. */
 @Composable
-private fun DropdownLabel(text: String) {
+internal fun DropdownLabel(text: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(20.dp))

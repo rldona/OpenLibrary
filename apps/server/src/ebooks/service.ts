@@ -8,7 +8,7 @@
  * After a look, the data and covers of the new files are read in the background, and what the owner
  * corrected (`ownerFields`) is never overwritten.
  */
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, ne } from 'drizzle-orm';
 import {
   EBOOK_KINDS,
   EBOOKS_STALE_MINUTES,
@@ -28,9 +28,10 @@ import {
 import type { z } from 'zod';
 import type { AssetService } from '../assets/service.js';
 import type { ServiceAccount } from '../config.js';
+import { ConflictError, recordChange } from '../catalog/changes.js';
 import { authorSortKey, fold } from '../catalog/text.js';
 import { deleteMeta, getMeta, setMeta, type Db } from '../db/client.js';
-import { ebookFiles, ebooks } from '../db/schema.js';
+import { changeLog, ebookFiles, ebooks } from '../db/schema.js';
 import { DriveError } from '../drive/client.js';
 import { badRequest, HttpError, notFound } from '../errors.js';
 import type { Fetch } from '../lookup/providers.js';
@@ -182,8 +183,7 @@ export class EbooksService {
     this.db.transaction((tx) => {
       tx.delete(ebookFiles).run();
       for (const b of tx.select().from(ebooks).where(isNull(ebooks.deletedAt)).all()) {
-        const change = { deletedAt: at, updatedAt: at, version: b.version + 1 };
-        tx.update(ebooks).set(change).where(eq(ebooks.id, b.id)).run();
+        this.write(b, { deletedAt: at });
       }
     });
   }
@@ -435,11 +435,23 @@ export class EbooksService {
     return { added: created.size, updated, absentSince, held };
   }
 
-  /** Writes what changes in a book, if anything does. */
-  private write(b: EbookRow, next: Partial<EbookRow>): boolean {
-    if (same({ ...b, ...next }, b)) return false;
-    const change = { ...next, version: b.version + 1, updatedAt: this.now().toISOString() };
-    this.db.update(ebooks).set(change).where(eq(ebooks.id, b.id)).run();
+  /**
+   * Writes what changes in a book, if anything does, and logs it for the sync. Without a session it is
+   * the files' doing. Call it inside a transaction.
+   */
+  private write(b: EbookRow, next: Partial<EbookRow>, sessionId: string | null = null): boolean {
+    const changed = (Object.keys(next) as (keyof EbookRow)[]).filter((k) => !equal(b[k], next[k]));
+    if (!changed.length) return false;
+    const at = this.now().toISOString();
+    const version = b.version + 1;
+    this.db
+      .update(ebooks)
+      .set({ ...next, version, updatedAt: at })
+      .where(eq(ebooks.id, b.id))
+      .run();
+    const op = next.deletedAt ? 'delete' : version === 1 ? 'create' : 'update';
+    const fields = Object.fromEntries(changed.map((k) => [k, next[k]]));
+    recordChange(this.db, 'ebook', b.id, op, version, op === 'delete' ? {} : fields, at, sessionId);
     return true;
   }
 
@@ -514,23 +526,60 @@ export class EbooksService {
 
   // ---------- Corrections ----------
 
-  update(id: string, { fields, useFile }: z.output<typeof EbookPatch>): EbookDTO {
+  /**
+   * With `baseVersion`, a field that another device of the owner changed since is a conflict and nothing is
+   * applied. What the files changed is not: a correction always wins over them.
+   */
+  update(
+    id: string,
+    { baseVersion, fields, useFile }: z.output<typeof EbookPatch>,
+    sessionId: string | null,
+  ): EbookDTO {
     this.db.transaction(() => {
       const b = this.row(id);
       const cover = fields.coverAssetId;
       if (cover && !this.assets.get(cover)) throw badRequest('errors.coverNotFound');
       const corrected = { ...b, ...fields };
       const changed = (Object.keys(fields) as (keyof typeof fields)[]).filter(
-        (k) => fields[k] !== undefined && JSON.stringify(b[k]) !== JSON.stringify(fields[k]),
+        (k) => fields[k] !== undefined && !equal(b[k], fields[k]),
       );
+      if (baseVersion !== undefined) {
+        if (baseVersion > b.version) throw badRequest('errors.baseVersionAhead');
+        const touched = this.correctedSince(id, baseVersion, sessionId);
+        const conflicts = changed.filter((k) => touched.has(k));
+        if (conflicts.length)
+          throw new ConflictError('ebook', {
+            currentVersion: b.version,
+            conflicts: conflicts.map((field) => ({ field, current: b[field], yours: fields[field] })),
+          });
+      }
       const ownerFields = [...new Set([...b.ownerFields, ...changed])]
         .filter((k) => !useFile.includes(k))
         .sort();
       const next = { ...corrected, ownerFields };
       const files = this.filesOf(id);
-      this.write(b, { ...next, ...(files.length ? fromFiles(next, files) : sorted(next)) });
+      const after = files.length ? fromFiles(next, files) : sorted(next);
+      this.write(b, { ...fields, ownerFields, ...after }, sessionId);
     });
     return this.get(id);
+  }
+
+  /** Fields the owner changed from another session after a version of the book. */
+  private correctedSince(id: string, version: number, sessionId: string | null): Set<string> {
+    const rows = this.db
+      .select({ fields: changeLog.fields })
+      .from(changeLog)
+      .where(
+        and(
+          eq(changeLog.entity, 'ebook'),
+          eq(changeLog.entityId, id),
+          gt(changeLog.version, version),
+          isNotNull(changeLog.sessionId),
+          sessionId ? ne(changeLog.sessionId, sessionId) : undefined,
+        ),
+      )
+      .all();
+    return new Set(rows.flatMap((r) => Object.keys(r.fields)));
   }
 
   // ---------- The list ----------
@@ -657,6 +706,8 @@ function formatsOf(files: FileRow[]): EbookFormat[] {
       (a, b) => EBOOK_KINDS.indexOf(a.kind) - EBOOK_KINDS.indexOf(b.kind) || (a.format < b.format ? -1 : 1),
     );
 }
+
+const equal = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** Same values, whatever the order of the keys. */
 function same<T extends object>(a: T | undefined, b: T): boolean {

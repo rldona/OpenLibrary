@@ -74,6 +74,8 @@ const SERVER: Record<Lang, Dict> = {
       'Another device changed {fields} of this wish while you were editing it. Nothing was overwritten.',
     'errors.conflict.quote':
       'Another device changed {fields} of this quote while you were editing it. Nothing was overwritten.',
+    'errors.conflict.ebook':
+      'Another device changed {fields} of this ebook while you were editing it. Nothing was overwritten.',
     // images
     'errors.imageNotFound': 'That image does not exist.',
     'errors.imageEmpty': 'The image is empty.',
@@ -204,6 +206,8 @@ const SERVER: Record<Lang, Dict> = {
       'Otro dispositivo cambió {fields} de este deseo mientras lo editabas. No se ha sobrescrito nada.',
     'errors.conflict.quote':
       'Otro dispositivo cambió {fields} de esta cita mientras la editabas. No se ha sobrescrito nada.',
+    'errors.conflict.ebook':
+      'Otro dispositivo cambió {fields} de este ebook mientras lo editabas. No se ha sobrescrito nada.',
     'errors.imageNotFound': 'Esa imagen no existe.',
     'errors.imageEmpty': 'La imagen está vacía.',
     'errors.imageInvalid': 'El archivo no es una imagen válida (usa JPEG, PNG o WebP).',

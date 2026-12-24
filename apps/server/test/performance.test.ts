@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { CatalogService } from '../src/catalog/service.js';
 import { SyncService } from '../src/sync/service.js';
+import type { EbooksService } from '../src/ebooks/service.js';
 import { openDb } from '../src/db/client.js';
 import { LibraryQuery, uuidv7 } from '@openlibrary/contracts';
 import { readingSessions } from '../src/db/schema.js';
@@ -135,7 +136,7 @@ describe('performance', () => {
     console.log(`Alta de 10 000 libros: ${Math.round(setup)} ms`, times);
 
     const t1 = performance.now();
-    const snapshot = new SyncService(db, cat).snapshot();
+    const snapshot = new SyncService(db, cat, null as unknown as EbooksService).snapshot();
     const bytes = JSON.stringify(snapshot).length;
     const snapshotMs = performance.now() - t1;
     expect(snapshot.copies).toHaveLength(10_000);

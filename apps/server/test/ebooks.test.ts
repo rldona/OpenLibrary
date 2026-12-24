@@ -4,12 +4,19 @@ import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { uuidv7, type EbookDTO, type EbookSource } from '@openlibrary/contracts';
+import {
+  uuidv7,
+  type EbookDTO,
+  type EbookSource,
+  type SyncOpResult,
+  type SyncPullPage,
+  type SyncSnapshot,
+} from '@openlibrary/contracts';
 import { loadConfig, parseServiceAccount } from '../src/config.js';
 import { assets, ebookFiles, ebooks } from '../src/db/schema.js';
 import { EbooksDrive } from '../src/ebooks/drive.js';
 import type { Fetch } from '../src/lookup/providers.js';
-import { makeApp, ORIGIN, webClient } from './helpers.js';
+import { makeApp, ORIGIN, PASSWORD, webClient } from './helpers.js';
 
 const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const PEM = pair.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
@@ -595,5 +602,117 @@ describe('ebooks: corrections', () => {
     expect(await patch({ useFile: ['formats'] })).toBe(400);
     expect(await patch({ fields: { title: 'x' } }, uuidv7())).toBe(404);
     expect((await list())[0]!.ownerFields).toEqual([]);
+  });
+});
+
+describe('ebooks: sync', () => {
+  /** A phone: its own session, with what the server sends since the last time it asked. */
+  async function phone(app: Awaited<ReturnType<typeof setup>>['app'], name = 'Pixel') {
+    const reg = await app.inject({
+      ...{ method: 'POST', url: '/api/v1/auth/devices' },
+      payload: { password: PASSWORD, name, platform: 'android' },
+    });
+    const headers = { authorization: `Bearer ${reg.json().token}` };
+    const get = async (url: string) => (await app.inject({ url: `/api/v1/sync${url}`, headers })).json();
+    const first = (await get('/snapshot')) as SyncSnapshot;
+    let cursor = first.cursor;
+    return {
+      first,
+      pull: async () => {
+        const page = (await get(`/pull?since=${cursor}&epoch=${first.epoch}`)) as SyncPullPage;
+        cursor = page.cursor;
+        return page;
+      },
+      correct: async (id: string, patch: object, opId = uuidv7()) => {
+        const op = { opId, type: 'ebook.update', id, patch };
+        const payload = { epoch: first.epoch, ops: [op] };
+        const r = await app.inject({ method: 'POST', url: '/api/v1/sync/push', headers, payload });
+        return (r.json().results as SyncOpResult[])[0]!;
+      },
+    };
+  }
+
+  it('sends the list, what changes in the folder and what leaves it', async () => {
+    const drive = fakeDrive();
+    drive.put('1', 'Ana Gil - Uno.epub');
+    drive.put('2', 'Ana Gil - Dos.pdf');
+    const { app, scan } = await setup(drive);
+    const { first, pull } = await phone(app);
+    expect(first.ebooks.map((b) => b.title).sort()).toEqual(['Dos', 'Uno']);
+    expect(first.ebooks[0]).not.toHaveProperty('sortTitle');
+    const id = first.ebooks.find((b) => b.title === 'Uno')!.id;
+
+    await scan(60);
+    expect(await pull()).toMatchObject({ ebooks: [], deleted: [] });
+
+    drive.put('1', 'Ana Gil - Uno y medio.epub');
+    drive.put('3', 'Eva Sol - Tres.m4b');
+    await scan();
+    expect((await pull()).ebooks.map((b) => b.title)).toEqual(['Uno y medio', 'Tres']);
+
+    drive.items.delete('1');
+    await scan();
+    await scan(11);
+    expect(await pull()).toMatchObject({ ebooks: [], deleted: [{ entity: 'ebook', id }] });
+    expect((await phone(app, 'Other')).first.ebooks).toHaveLength(2);
+
+    drive.put('1', 'Ana Gil - Uno y medio.epub');
+    await scan();
+    expect(await pull()).toMatchObject({ ebooks: [{ id }], deleted: [] });
+  });
+
+  it('disconnecting with "delete the list" empties the devices too', async () => {
+    const drive = fakeDrive();
+    drive.put('1', 'Ana Gil - Uno.epub');
+    const { app, web } = await setup(drive);
+    const { pull } = await phone(app);
+    await web.del('/ebooks/source?list=delete');
+    expect((await pull()).deleted).toMatchObject([{ entity: 'ebook' }]);
+  });
+
+  it('applies a correction made offline once, over whatever the files said meanwhile', async () => {
+    const drive = fakeDrive();
+    drive.put('1', 'Ana Gil - Uno.epub');
+    const { app, scan, list } = await setup(drive);
+    const { first, correct, pull } = await phone(app);
+    const { id, version } = first.ebooks[0]!;
+    drive.put('1', 'Ana Gil - Otro.epub');
+    await scan();
+
+    const patch = { baseVersion: version, fields: { title: 'Mío' } };
+    const opId = uuidv7();
+    expect(await correct(id, patch, opId)).toMatchObject({ status: 'applied' });
+    expect(await correct(id, patch, opId)).toMatchObject({ status: 'duplicate' });
+    expect(await list()).toMatchObject([{ title: 'Mío', ownerFields: ['title'] }]);
+
+    expect(await correct(id, { baseVersion: version, fields: {}, useFile: ['title'] })).toMatchObject({
+      status: 'applied',
+    });
+    expect((await pull()).ebooks).toMatchObject([{ title: 'Otro', ownerFields: [] }]);
+  });
+
+  it('two devices that correct the same field are a conflict; other fields are not', async () => {
+    const drive = fakeDrive();
+    drive.put('1', 'Ana Gil - Uno.epub');
+    const { app, web, list } = await setup(drive);
+    const { first, correct } = await phone(app);
+    const { id, version: baseVersion } = first.ebooks[0]!;
+    await web.patch(`/ebooks/${id}`, { fields: { title: 'De la web' } });
+
+    const fields = { title: 'Del móvil', publisher: 'Mía' };
+    expect(await correct(id, { baseVersion, fields })).toMatchObject({
+      status: 'conflict',
+      conflicts: [{ field: 'title', current: 'De la web', yours: 'Del móvil' }],
+    });
+    expect(await list()).toMatchObject([{ title: 'De la web', publisher: null }]);
+    expect(await correct(id, { baseVersion, fields: { publisher: 'Mía' } })).toMatchObject({
+      status: 'applied',
+    });
+    // Its own earlier change is not a conflict.
+    expect(await correct(id, { baseVersion, fields: { publisher: 'Otra' } })).toMatchObject({
+      status: 'applied',
+    });
+    expect(await correct(id, { baseVersion: 99, fields })).toMatchObject({ status: 'rejected' });
+    expect(await correct(uuidv7(), { baseVersion, fields })).toMatchObject({ status: 'rejected' });
   });
 });

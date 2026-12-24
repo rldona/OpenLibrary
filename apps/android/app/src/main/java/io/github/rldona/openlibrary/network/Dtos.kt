@@ -165,6 +165,33 @@ data class SyncQuote(
     val note: String,
 )
 
+/** One file format of an ebook ("epub", "m4b"…); [link] opens it in Google Drive. */
+@Serializable
+data class EbookFormat(val format: String, val kind: String, val size: Long, val files: Int, val link: String?)
+
+/** An electronic book of the owner's Drive folder: the server keeps the list, devices only correct it. */
+@Serializable
+data class SyncEbook(
+    val id: String,
+    val version: Int,
+    val createdAt: String,
+    val updatedAt: String,
+    val title: String,
+    val subtitle: String?,
+    val authors: List<String>,
+    val series: String?,
+    val seriesIndex: Double?,
+    val publisher: String?,
+    val publishedYear: Int?,
+    val language: String?,
+    val isbn13: String?,
+    val coverAssetId: String?,
+    val ownerFields: List<String>,
+    val formats: List<EbookFormat>,
+    val folderPath: String,
+    val addedAt: String,
+)
+
 @Serializable
 data class SyncTombstone(val entity: String, val id: String, val version: Int, val deletedAt: String)
 
@@ -180,6 +207,8 @@ data class SyncSnapshot(
     val readings: List<SyncReading>,
     val wishes: List<SyncWish>,
     val quotes: List<SyncQuote>,
+    /** Absent from a server older than the app. */
+    val ebooks: List<SyncEbook> = emptyList(),
 )
 
 @Serializable
@@ -196,6 +225,7 @@ data class SyncPullPage(
     val wishes: List<SyncWish>,
     val quotes: List<SyncQuote>,
     val deleted: List<SyncTombstone>,
+    val ebooks: List<SyncEbook> = emptyList(),
 )
 
 @Serializable

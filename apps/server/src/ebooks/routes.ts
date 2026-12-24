@@ -24,7 +24,11 @@ export async function ebookRoutes(app: FastifyInstance, opts: { ebooks: EbooksSe
 
   /** Corrections of the owner, or fields back to what the files say. */
   app.patch<{ Params: { id: string } }>('/ebooks/:id', async (req) =>
-    ebooks.update(parse(Id, req.params.id, req.lang), parse(EbookPatch, req.body, req.lang)),
+    ebooks.update(
+      parse(Id, req.params.id, req.lang),
+      parse(EbookPatch, req.body, req.lang),
+      req.session?.id ?? null,
+    ),
   );
 
   app.get('/ebooks/source', async (req) => ebooks.source(tr(req.lang)));

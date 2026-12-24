@@ -1,5 +1,6 @@
 package io.github.rldona.openlibrary.sync
 
+import androidx.compose.runtime.mutableIntStateOf
 import java.io.File
 
 /**
@@ -9,7 +10,16 @@ import java.io.File
 class CoverStore(private val dir: File) {
     fun file(id: String): File = File(dir, "$id.jpg")
 
-    fun has(id: String): Boolean = file(id).exists()
+    /** Changes with every cover that arrives: whatever is on screen waiting for one looks again. */
+    private val arrived = mutableIntStateOf(0)
+
+    /** In a composable, a cover that is not there yet is drawn as soon as it is downloaded. */
+    fun has(id: String): Boolean {
+        if (file(id).exists()) return true
+        arrived.intValue
+        // Looked at again after subscribing: it may have arrived in between.
+        return file(id).exists()
+    }
 
     /** Full-size version for the zoomable viewer, downloaded on demand. */
     fun fullFile(id: String): File = File(dir, "$id.full.jpg")
@@ -26,6 +36,7 @@ class CoverStore(private val dir: File) {
         val tmp = File(dir, "$id.part")
         tmp.writeBytes(bytes)
         tmp.renameTo(file(id))
+        synchronized(arrived) { arrived.intValue++ }
     }
 
     /** Deletes covers no edition uses any more. */

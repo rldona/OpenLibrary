@@ -378,4 +378,13 @@ export const en = {
   // Library reading filter.
   'library.readingFilter': 'Reading',
   'library.anyReading': 'All books',
+
+  // Ebooks (Google Drive); the rest of their texts are the web's.
+  'ebooks.anyFormat': 'All formats',
+  'ebooks.noneTitle': 'No ebooks yet',
+  'ebooks.noneText':
+    'Choose your Google Drive folder on the web, in "Ebooks". The list appears here with the next sync.',
+  'ebooks.openFailed': 'No app on this phone could open the link',
+  'ebooks.openFormat': 'Open {format} in Drive',
+  'ebooks.fileDataPending': "The file's data comes back with the next sync",
 } as const;

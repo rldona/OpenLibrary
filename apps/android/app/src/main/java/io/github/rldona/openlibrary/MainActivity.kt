@@ -116,6 +116,13 @@ import io.github.rldona.openlibrary.ui.components.LocalSnackbar
 import io.github.rldona.openlibrary.ui.review.ReviewScreen
 import io.github.rldona.openlibrary.ui.review.ReviewViewModel
 import io.github.rldona.openlibrary.ui.detail.DetailScreen
+import io.github.rldona.openlibrary.ui.ebooks.EbookFormScreen
+import io.github.rldona.openlibrary.ui.ebooks.EbookFormViewModel
+import io.github.rldona.openlibrary.ui.ebooks.EbookScreen
+import io.github.rldona.openlibrary.ui.ebooks.EbookViewModel
+import io.github.rldona.openlibrary.ui.ebooks.EbooksScreen
+import io.github.rldona.openlibrary.ui.ebooks.EbooksViewModel
+import io.github.rldona.openlibrary.ui.ebooks.PaperDigitalSwitch
 import io.github.rldona.openlibrary.ui.stats.StatsScreen
 import io.github.rldona.openlibrary.ui.stats.StatsViewModel
 import io.github.rldona.openlibrary.ui.wishlist.WishlistScreen
@@ -134,6 +141,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 
@@ -152,6 +161,8 @@ import androidx.compose.runtime.getValue
 @Serializable data class CaptureRoute(val mode: String, val tabs: Boolean, val gallery: Boolean = false)
 @Serializable data class CoverRoute(val assetId: String, val title: String)
 @Serializable object ReviewRoute
+@Serializable data class EbookRoute(val id: String)
+@Serializable data class EditEbookRoute(val id: String)
 /** The books without a place, to place them in one go. */
 @Serializable object UnplacedRoute
 /** The camera to add books: "code" (barcodes, one or many) or "cover" (identify a cover). */
@@ -329,15 +340,43 @@ private fun App(c: AppContainer, connected: Boolean) {
                             val vm = viewModel<LibraryViewModel>(factory = viewModelFactory { initializer { LibraryViewModel(c, route.locationId, route.missing) } })
                             // A search handed over by another screen (a subject tapped in the detail), applied once.
                             val search by e.savedStateHandle.getStateFlow<String?>(SEARCH_KEY, null).collectAsStateWithLifecycle()
+                            // The library's other side: the ebooks. A location or a "to fix" list is about paper only.
+                            val whole = route.locationId == null && route.missing == null
+                            var digital by rememberSaveable { mutableStateOf(false) }
+                            val switch = @Composable { PaperDigitalSwitch(digital) { digital = it } }
                             LaunchedEffect(search) {
                                 search?.let {
+                                    digital = false
                                     vm.requestSearch(it)
                                     e.savedStateHandle[SEARCH_KEY] = null
                                 }
                             }
+                            // An author tapped in an ebook: the ebooks by them.
+                            val author by e.savedStateHandle.getStateFlow<String?>(EBOOK_AUTHOR_KEY, null).collectAsStateWithLifecycle()
+                            if (whole && (digital || author != null)) {
+                                val ebooks = viewModel<EbooksViewModel>(factory = viewModelFactory { initializer { EbooksViewModel(c) } })
+                                LaunchedEffect(author) {
+                                    author?.let {
+                                        digital = true
+                                        ebooks.showAuthor(it)
+                                        e.savedStateHandle[EBOOK_AUTHOR_KEY] = null
+                                    }
+                                }
+                                EbooksScreen(
+                                    ebooks,
+                                    now,
+                                    sharedTransitionScope = sharedTransitionScope,
+                                    animatedVisibilityScope = this,
+                                    switch = switch,
+                                    onOpen = { nav.navigate(EbookRoute(it)) },
+                                    onReview = { nav.navigate(ReviewRoute) },
+                                )
+                                return@screen
+                            }
                             LibraryScreen(
                                 vm,
                                 now,
+                                switch = switch.takeIf { whole },
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = this,
                                 onOpen = { workId, editionId -> nav.navigate(DetailRoute(workId, editionId)) },
@@ -350,6 +389,36 @@ private fun App(c: AppContainer, connected: Boolean) {
                                 },
                                 onReview = { nav.navigate(ReviewRoute) },
                                 onPlace = { nav.navigate(UnplacedRoute) },
+                            )
+                        }
+                        screen<EbookRoute>(topBar = true) { e ->
+                            val id = e.toRoute<EbookRoute>().id
+                            val vm = viewModel<EbookViewModel>(factory = viewModelFactory { initializer { EbookViewModel(c, id) } })
+                            EbookScreen(
+                                vm,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = this,
+                                onBack = { nav.popBackStack() },
+                                onEdit = { nav.navigate(EditEbookRoute(it)) },
+                                onCover = { assetId, title -> nav.navigate(CoverRoute(assetId, title)) },
+                                onAuthor = { nav.libraryRoot(EBOOK_AUTHOR_KEY, it) },
+                            )
+                        }
+                        screen<EditEbookRoute>(topBar = true) { e ->
+                            val id = e.toRoute<EditEbookRoute>().id
+                            val vm = viewModel<EbookFormViewModel>(factory = viewModelFactory { initializer { EbookFormViewModel(c, id) } })
+                            val photo by e.savedStateHandle.getStateFlow<String?>("photo", null).collectAsStateWithLifecycle()
+                            LaunchedEffect(photo) {
+                                photo?.let {
+                                    vm.photo(it)
+                                    e.savedStateHandle["photo"] = null
+                                }
+                            }
+                            EbookFormScreen(
+                                vm,
+                                onPhoto = { nav.navigate(CaptureRoute("cover", tabs = false)) },
+                                onGallery = { nav.navigate(CaptureRoute("cover", tabs = false, gallery = true)) },
+                                onClose = { nav.popBackStack() },
                             )
                         }
                         screen<UnplacedRoute>(topBar = true) {
@@ -368,7 +437,7 @@ private fun App(c: AppContainer, connected: Boolean) {
                                 onBack = { nav.popBackStack() },
                                 onEdit = { workId, editionId -> nav.navigate(EditBookRoute(workId, editionId)) },
                                 onCover = { id, title -> nav.navigate(CoverRoute(id, title)) },
-                                onSubject = { subject -> nav.libraryRoot(search = subject) },
+                                onSubject = { subject -> nav.libraryRoot(SEARCH_KEY, subject) },
                             )
                         }
                         screen<AddBookRoute>(topBar = true) { e ->
@@ -483,19 +552,22 @@ private fun App(c: AppContainer, connected: Boolean) {
 /** The root library's SavedStateHandle key for a search to apply when it shows. */
 private const val SEARCH_KEY = "search"
 
+/** The same for an author whose ebooks to show. */
+private const val EBOOK_AUTHOR_KEY = "ebookAuthor"
+
 /**
  * Back to the root library (the unfiltered one at the bottom of the stack: a location's library has another
- * route), optionally searching for [search]. Whatever was open above it is closed.
+ * route), optionally handing it something to show ([key]: [value]). Whatever was open above it is closed.
  */
-private fun NavHostController.libraryRoot(search: String? = null) {
+private fun NavHostController.libraryRoot(key: String = SEARCH_KEY, value: String? = null) {
     val root = runCatching { getBackStackEntry(LibraryRoute()) }.getOrNull()
-    root?.savedStateHandle?.set(SEARCH_KEY, search)
+    root?.savedStateHandle?.set(key, value)
     navigate(LibraryRoute()) {
         // After the first connection the graph's start (setup) is gone: then the library is the whole stack.
         if (root != null) popUpTo(LibraryRoute()) { saveState = false } else popUpTo(0)
         launchSingleTop = true
     }
-    if (root == null && search != null) currentBackStackEntry?.savedStateHandle?.set(SEARCH_KEY, search)
+    if (root == null && value != null) currentBackStackEntry?.savedStateHandle?.set(key, value)
 }
 
 /** The app bars' padding, applied per destination by [screen]. */

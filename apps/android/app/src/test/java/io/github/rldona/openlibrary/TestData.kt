@@ -2,7 +2,9 @@ package io.github.rldona.openlibrary
 
 import io.github.rldona.openlibrary.data.DeviceSession
 import io.github.rldona.openlibrary.data.SessionStore
+import io.github.rldona.openlibrary.network.EbookFormat
 import io.github.rldona.openlibrary.network.SyncCopy
+import io.github.rldona.openlibrary.network.SyncEbook
 import io.github.rldona.openlibrary.network.SyncEdition
 import io.github.rldona.openlibrary.network.SyncLocation
 import io.github.rldona.openlibrary.network.SyncWork
@@ -23,6 +25,21 @@ internal fun copy(id: String, editionId: String, locationId: String?, status: St
     SyncCopy(id, 1, T, T, editionId, "EJ-$id", locationId, "good", null, null, "EUR", "", status, if (status == "retired") "gifted" else null, null)
 
 internal fun location(id: String, name: String, parentId: String? = null) = SyncLocation(id, 1, T, T, parentId, name, "room", 0)
+
+internal fun ebook(
+    id: String,
+    title: String,
+    authors: List<String> = emptyList(),
+    cover: String? = null,
+    version: Int = 1,
+    kind: String = "ebook",
+    series: String? = null,
+    addedAt: String = T,
+    ownerFields: List<String> = emptyList(),
+) = SyncEbook(
+    id, version, T, T, title, null, authors, series, null, "Cátedra", 1917, "es", null, cover, ownerFields,
+    listOf(EbookFormat(if (kind == "audiobook") "m4b" else "epub", kind, 1_048_576, 1, "https://drive.google.com/file/d/$id/view")), "Novelas", addedAt,
+)
 
 internal class MemorySessions(s: DeviceSession?) : SessionStore {
     override val session = MutableStateFlow(s)

@@ -5,7 +5,7 @@
  */
 import { sql } from 'drizzle-orm';
 import { check, index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { EBOOK_KINDS, type EbookField, type EbookFormat } from '@openlibrary/contracts';
+import { EBOOK_KINDS, SYNC_ENTITIES, type EbookField, type EbookFormat } from '@openlibrary/contracts';
 import type { FileData } from '../ebooks/epub.js';
 
 /** System key/value pairs: data epoch, copy code sequence… */
@@ -260,7 +260,7 @@ export const changeLog = sqliteTable(
   {
     seq: integer('seq').primaryKey({ autoIncrement: true }),
     entity: text('entity', {
-      enum: ['work', 'edition', 'copy', 'location', 'reading', 'wish', 'quote'],
+      enum: SYNC_ENTITIES,
     }).notNull(),
     entityId: text('entity_id').notNull(),
     op: text('op', { enum: ['create', 'update', 'delete'] }).notNull(),
@@ -293,7 +293,6 @@ export const lookupCache = sqliteTable('lookup_cache', {
 
 /**
  * Electronic books, one per title: what the owner's Drive folder holds (docs/02-ebooks-design.md).
- * Not in the change log yet: that comes with the Android app.
  */
 export const ebooks = sqliteTable(
   'ebooks',

@@ -1,6 +1,6 @@
 # Ebooks — design
 
-> Status (2026-12-24): **E0 (trial, §14; `apps/server/scripts/ebooks-trial.mjs`), E1 (list on the web, §15) and E2 (data, covers and corrections, §16) are done; E3 (Android) is not.** The sections below describe the whole feature. The open decisions are in §12. Claims about Google come from its documentation (§13) or from that trial.
+> Status (2026-12-24): **E0 (trial, §14; `apps/server/scripts/ebooks-trial.mjs`), E1 (list on the web, §15), E2 (data, covers and corrections, §16) and E3 (sync and Android, §17) are done.** The sections below describe the whole feature. The open decisions are in §12. Claims about Google come from its documentation (§13) or from that trial.
 
 ## 1. Goal
 
@@ -234,7 +234,7 @@ With the owner's folder, a service account without roles and the folder shared a
 
 Server: `apps/server/src/ebooks/` (`drive.ts` reads the folder, `names.ts` and `group.ts` turn files into books, `service.ts` keeps the list, `routes.ts`). Web: `pages/Ebooks.tsx` and `pages/EbookFolder.tsx`.
 
-**Different from the sections above when E1 was finished** (§16 has what changed since)
+**Different from the sections above when E1 was finished** (§16 and §17 have what changed since)
 
 - Ebooks are not in the change log, the sync, `openapi.yaml` or the export: that arrives with E3, when something consumes them. They are in the database, so the snapshots include them, but a change in the list alone does not trigger a Drive backup: the list can be rebuilt from the folder.
 - No editing, favorites, notes, hiding, metadata from inside the files or real covers (E2). The covers are the generated ones.
@@ -262,7 +262,7 @@ Server: `epub.ts` (reads an EPUB in pieces), `reader.ts` (one file: data and cov
 - **No genres.** Few files have them and they are loose keywords.
 - **The language is left empty when it cannot be right.** About 50 of the owner's 356 EPUBs declare a wrong one (*Crimen y castigo* in English, *El idiota* in Arabic). A language from outside the Iberian Peninsula is dropped when the ISBN is Spanish or the title has Spanish words. A few wrong ones remain.
 - PDFs give only their first page as a cover, and not when it is blank. Audiobooks and the other formats have no cover of their own: the cover search is there for them.
-- Corrections are sent without `baseVersion`: `PATCH /ebooks/{id}` takes `fields` (corrections, field by field; the last one wins) and `useFile` (fields that go back to the files). Conflicts between devices arrive with the change log, in E3.
+- Corrections are sent without `baseVersion`: `PATCH /ebooks/{id}` takes `fields` (corrections, field by field; the last one wins) and `useFile` (fields that go back to the files). Conflicts between devices came with the change log, in E3 (§17).
 - Not there yet: favorites, notes, hiding, "Also on paper", Calibre folders and covers next to the files.
 
 **Details**
@@ -273,3 +273,25 @@ Server: `epub.ts` (reads an EPUB in pieces), `reader.ts` (one file: data and cov
 - Covers are ordinary assets, so the Drive backup copies them too. The export does not include them, as it does not include the ebooks.
 
 **With the owner's folder**: 383 files read in about eleven minutes, none failed. 369 of the 381 books have a cover (53 MB with their thumbnails), 327 an ISBN and none is left without an author. Of the 12 without a cover, 4 are EPUBs of 5 to 52 KB without their pictures (the two that were opened have no text either), 4 are PDFs with a blank first page or no thumbnail, and 4 are only audiobooks.
+
+## 17. What E3 does
+
+Server: ebooks are in the change log, `/sync/snapshot`, `/sync/pull` and `openapi.yaml`, and `/sync/push` takes `ebook.update`. Android: `core/Ebooks.kt` (search, filters and order), `ui/ebooks/` (list, details, form), `LocalWrites.editEbook` / `useFileData`; `SYNC_FORMAT` 5, Room schema 8.
+
+**Different from §6, §7 and §9**
+
+- **Only corrections can conflict.** `baseVersion` (optional on the web) is compared with the corrections other sessions made since, never with what a look at the files changed: a correction always wins over a file.
+- A book that is missing from the last complete look (§3) is sent as a tombstone, so it leaves the phones as it leaves the web, and it comes back if the file does.
+- Migration `0014_log_ebooks` puts the ebooks already listed in the change log, so phones receive them.
+- "Use the file's data" works offline too, but the phone does not know what the file says: the value changes with the next sync.
+- What the ebooks take from their files does not trigger a Drive backup; the owner's corrections do.
+- `/ebooks` and `/ebooks/{id}` are not in `openapi.yaml`: Android only uses the sync.
+
+**Android**
+
+- "Paper | Digital" is always at the top of the Library tab, except in a location's books or a "to fix" list. Without ebooks, the digital side says that the folder is chosen on the web.
+- Search, format, author, order (remembered apart from the library's) and covers/list, all from Room. An author in the details opens their ebooks.
+- The form sends only the fields that changed, because each one sent becomes a correction. A cover can be a photo or come from the gallery; looking for one online stays on the web.
+- A cover that finishes downloading is drawn at once on every screen (`CoverStore.has`): before, it appeared only when the screen was opened again.
+
+Not there yet: favorites, notes, hiding, "Also on paper", the digital line in the statistics, the export and the demo data.

@@ -147,6 +147,7 @@ private fun whatLabel(type: String): Int =
         "reading" -> R.string.reading_title
         "quote" -> R.string.quotes_title
         "wish" -> R.string.nav_wishlist
+        "ebook" -> R.string.covers_ebook
         else -> R.string.review_what_location
     }
 
@@ -159,6 +160,7 @@ private fun fieldLabel(field: String): Int =
         "subjects" -> R.string.book_subjects
         "description" -> R.string.book_synopsis
         "series" -> R.string.book_series
+        "seriesIndex" -> R.string.ebooks_seriesIndex
         "publisher" -> R.string.book_publisher
         "publishedYear" -> R.string.book_publishedYear
         "language" -> R.string.book_language
