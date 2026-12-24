@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,6 +25,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -34,9 +36,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Size
 import io.github.rldona.openlibrary.R
 import io.github.rldona.openlibrary.core.str
 import io.github.rldona.openlibrary.sync.CoverStore
+import java.io.IOException
 
 /** Background, accent and ink of the generated covers: the same list as the web (components/ui.tsx). */
 private val PALETTES =
@@ -113,6 +118,37 @@ fun FillCover(
             )
         } else {
             Generated(title, authors, provisional)
+        }
+    }
+}
+
+/** How a picture from the Internet is going. */
+sealed interface RemoteImage {
+    data object Loading : RemoteImage
+    data class Loaded(val width: Int, val height: Int) : RemoteImage
+    /** [missing]: the address has no picture; otherwise the phone could not reach it. */
+    data class Failed(val missing: Boolean) : RemoteImage
+}
+
+/**
+ * A cover that is not on the phone, by its address, with the same book look. [under] is the same picture,
+ * smaller and already loaded, to show meanwhile. With [original] it is decoded whole, so [RemoteImage.Loaded]
+ * carries its real size; otherwise, that of the picture as scaled down for the screen.
+ */
+@Composable
+fun RemoteCover(url: String, modifier: Modifier = Modifier, under: String? = null, original: Boolean = false, onImage: (RemoteImage) -> Unit) {
+    val shape = RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp, topEnd = 5.dp, bottomEnd = 5.dp)
+    BookShape(modifier, shape) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant)) {
+            if (under != null) AsyncImage(under, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(
+                model = if (original) ImageRequest.Builder(LocalContext.current).data(url).size(Size.ORIGINAL).build() else url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                onSuccess = { onImage(RemoteImage.Loaded(it.result.image.width, it.result.image.height)) },
+                onError = { onImage(RemoteImage.Failed(missing = it.result.throwable !is IOException)) },
+            )
         }
     }
 }
