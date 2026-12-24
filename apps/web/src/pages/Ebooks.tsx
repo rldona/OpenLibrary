@@ -19,7 +19,7 @@ import { Banner, Cover, Icon } from '../components/ui';
 import { fmtAgo, fmtBytes, fmtDate, langName } from '../lib/format';
 import { useListView } from '../lib/listView';
 import { useNavMode } from '../lib/media';
-import { keys } from '../lib/queries';
+import { invalidateEbooks, keys } from '../lib/queries';
 import { navigate, setParams, useLocation } from '../lib/router';
 import { useDocumentTitle } from '../lib/title';
 import { useI18n } from '../i18n';
@@ -101,8 +101,7 @@ export function Ebooks() {
   const version = s && `${s.lastScanAt} ${s.total} ${s.unread}`;
   const shown = useRef(version);
   useEffect(() => {
-    if (shown.current !== undefined && shown.current !== version)
-      void qc.invalidateQueries({ queryKey: keys.ebooks });
+    if (shown.current !== undefined && shown.current !== version) invalidateEbooks(qc);
     shown.current = version;
   }, [version, qc]);
 

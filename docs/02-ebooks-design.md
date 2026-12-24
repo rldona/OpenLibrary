@@ -294,7 +294,7 @@ Server: ebooks are in the change log, `/sync/snapshot`, `/sync/pull` and `openap
 - The form sends only the fields that changed, because each one sent becomes a correction. A cover can be a photo or come from the gallery; looking for one online stays on the web.
 - A cover that finishes downloading is drawn at once on every screen (`CoverStore.has`): before, it appeared only when the screen was opened again.
 
-Not there yet: "Also on paper" (§19), the digital line in the statistics, the export and the demo data.
+Not there yet: "Also on paper" (§19), the digital line in the statistics (§20), the export and the demo data.
 
 ## 18. Favorites, notes and hiding
 
@@ -323,3 +323,11 @@ It prefers missing a match to inventing one: "Los enemigos del comercio II" is n
 - **Server** (`ebooks/paper.ts`): `paper` in every ebook (the work's id, or null; the ISBN's work first if there are several) and `GET /ebooks?work={id}`, the ebooks of a work without the hidden ones. `paper` is not in the sync.
 - **Android** (`core/Paper.kt`) calculates the same from its own copy, offline. Both are checked with the same cases, `packages/contracts/fixtures/paper-match.json`: change the rules in both, and add the case there.
 - The ebook lists say "Paper" next to the formats, and the details have "Also on paper". A book on paper says "Also digital" in its details only: the library's covers already carry the heart, the rating and the copies.
+
+## 20. The digital line in the statistics
+
+"381 digital books", with how many there are of each kind and how many are also on paper (§19), and a way into the ebooks. It is apart: no figure of the books on paper changes (ER4).
+
+- `GET /stats` has `digital`: `books`, `kinds` and `alsoPaper`. Hidden ebooks, and those missing from Drive, do not count, so the total is the one of the section. A book with an EPUB and an audiobook is one book, and counts in both kinds.
+- Android calculates it offline from its own copy (`computeStats`); `StatsParityTest` checks it against the server's, on a library with a hidden ebook, a missing one and one whose paper copy was given away.
+- The web shows it inside the "Collection" card; Android, as a card of its own under the number of books, and tapping it opens all the ebooks, without the filters left on before. Without ebooks nothing is shown.

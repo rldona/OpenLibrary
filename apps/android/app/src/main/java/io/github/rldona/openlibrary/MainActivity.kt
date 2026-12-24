@@ -358,7 +358,7 @@ private fun App(c: AppContainer, connected: Boolean) {
                                 LaunchedEffect(author) {
                                     author?.let {
                                         digital = true
-                                        ebooks.showAuthor(it)
+                                        ebooks.showAuthor(it.ifEmpty { null })
                                         e.savedStateHandle[EBOOK_AUTHOR_KEY] = null
                                     }
                                 }
@@ -453,7 +453,7 @@ private fun App(c: AppContainer, connected: Boolean) {
                         }
                         screen<StatsRoute>(topBar = true) {
                             val vm = viewModel<StatsViewModel>(factory = viewModelFactory { initializer { StatsViewModel(c) } })
-                            StatsScreen(vm) { what ->
+                            StatsScreen(vm, onEbooks = { nav.libraryRoot(EBOOK_AUTHOR_KEY, "") }) { what ->
                                 if (what == "unplaced") nav.navigate(UnplacedRoute) else nav.navigate(LibraryRoute(missing = what))
                             }
                         }
@@ -554,7 +554,7 @@ private fun App(c: AppContainer, connected: Boolean) {
 /** The root library's SavedStateHandle key for a search to apply when it shows. */
 private const val SEARCH_KEY = "search"
 
-/** The same for an author whose ebooks to show. */
+/** The same for an author whose ebooks to show; empty, all the ebooks. */
 private const val EBOOK_AUTHOR_KEY = "ebookAuthor"
 
 /**

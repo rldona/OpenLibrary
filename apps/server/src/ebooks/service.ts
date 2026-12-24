@@ -593,12 +593,7 @@ export class EbooksService {
   // ---------- The list ----------
 
   private visible(): EbookRow[] {
-    return this.db
-      .select()
-      .from(ebooks)
-      .where(isNull(ebooks.deletedAt))
-      .all()
-      .filter((b) => !b.missingSince);
+    return visibleEbooks(this.db);
   }
 
   /** Filtered in memory: a personal list is a few thousand short rows. */
@@ -656,10 +651,7 @@ export class EbooksService {
       else authors.set(fold(name), { name, count: 1 });
     }
     return {
-      kinds: EBOOK_KINDS.map((kind) => ({
-        kind,
-        count: books.filter((b) => b.formats.some((f) => f.kind === kind)).length,
-      })).filter((k) => k.count),
+      kinds: countKinds(books),
       authors: [...authors.values()].sort((a, b) =>
         authorSortKey([a.name]) < authorSortKey([b.name]) ? -1 : 1,
       ),
@@ -668,6 +660,21 @@ export class EbooksService {
     };
   }
 }
+
+/** The books that are in the folder, the hidden ones too. */
+export const visibleEbooks = (db: Db): EbookRow[] =>
+  db
+    .select()
+    .from(ebooks)
+    .where(and(isNull(ebooks.deletedAt), isNull(ebooks.missingSince)))
+    .all();
+
+/** The kinds there are, with how many books have each. */
+export const countKinds = (books: Pick<EbookRow, 'formats'>[]) =>
+  EBOOK_KINDS.map((kind) => ({
+    kind,
+    count: books.filter((b) => b.formats.some((f) => f.kind === kind)).length,
+  })).filter((k) => k.count);
 
 /** Without the opening "¿", "«"… that would sort before the letters. */
 const sortTitle = (title: string) => fold(title).replace(/^[^\p{L}\p{N}]+/u, '') || fold(title);

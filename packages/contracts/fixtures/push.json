@@ -1,16 +1,16 @@
 {
-  "epoch": "f0b38f97-923f-4b49-992d-848ada6f994c",
+  "epoch": "5e59e1fb-ace5-441b-aec4-6e86bc6f02f3",
   "results": [
     {
-      "opId": "01a2a858-01d4-74cd-82f2-abc50e29641b",
+      "opId": "01a2a889-d368-73ea-8709-07f086dae593",
       "status": "applied"
     },
     {
-      "opId": "01a2a858-01d4-74cd-82f2-abc50e29641b",
+      "opId": "01a2a889-d368-73ea-8709-07f086dae593",
       "status": "duplicate"
     },
     {
-      "opId": "01a2a858-01d4-786a-9f8d-518561f636e9",
+      "opId": "01a2a889-d368-75b2-b233-a76887fbf08b",
       "status": "conflict",
       "code": "conflict",
       "message": "Another device changed subtitle of this book while you were editing it. Nothing was overwritten.",
@@ -24,7 +24,7 @@
       "currentVersion": 2
     },
     {
-      "opId": "01a2a858-01d4-7963-a9e2-e0da0854a2ea",
+      "opId": "01a2a889-d368-7eb9-885d-4137b583a41b",
       "status": "rejected",
       "code": "bad-request",
       "message": "The given edition does not exist."

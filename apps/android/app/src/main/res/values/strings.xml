@@ -804,12 +804,15 @@
     <string name="stats_acquiredIncludesRetired_other">Includes {n} retired copies</string>
     <string name="stats_addedSince">added since {year}</string>
     <string name="stats_allAddedIn">all added in {year}</string>
+    <string name="stats_alsoPaper">{n} also on paper</string>
     <string name="stats_authors">Authors</string>
     <string name="stats_averageRating">Average rating</string>
     <string name="stats_booksWord_one">book</string>
     <string name="stats_booksWord_other">books</string>
     <string name="stats_collection">Collection</string>
     <string name="stats_copies">Copies</string>
+    <string name="stats_digital_one">{n} digital book</string>
+    <string name="stats_digital_other">{n} digital books</string>
     <string name="stats_editions">Editions</string>
     <string name="stats_fix_author">without an author</string>
     <string name="stats_fix_language">without a language</string>
@@ -831,6 +834,7 @@
     <string name="stats_readN_other">{n} read</string>
     <string name="stats_retired">Retired</string>
     <string name="stats_seeAll">See all {n}</string>
+    <string name="stats_seeEbooks">See the ebooks</string>
     <string name="stats_sessions">{finished} readings finished · {abandoned} abandoned</string>
     <string name="stats_showAll">Show all ({n})</string>
     <string name="stats_showLess">Show fewer</string>

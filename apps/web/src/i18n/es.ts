@@ -369,6 +369,10 @@ export const es: Record<keyof typeof en, string> = {
   'stats.subjects': 'Géneros',
   'stats.languages': 'Idiomas',
   'stats.unknownLanguage': 'Desconocido',
+  'stats.digital.one': '{n} libro digital',
+  'stats.digital.other': '{n} libros digitales',
+  'stats.alsoPaper': '{n} también en papel',
+  'stats.seeEbooks': 'Ver los ebooks',
   'stats.none': 'Nada todavía.',
 
   'drawer.label': 'Ficha del libro',

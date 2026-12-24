@@ -847,7 +847,7 @@ components:
     Stats:
       type: object
       additionalProperties: false
-      required: [collection, reading, acquiredByYear, authors, subjects, languages, wishlistOpen]
+      required: [collection, reading, acquiredByYear, authors, subjects, languages, wishlistOpen, digital]
       properties:
         collection:
           type: object
@@ -914,3 +914,20 @@ components:
         subjects: { type: array, items: { $ref: '#/components/schemas/CountBy' } }
         languages: { type: array, items: { $ref: '#/components/schemas/CountBy' } }
         wishlistOpen: { type: integer }
+        digital:
+          type: object
+          additionalProperties: false
+          description: The ebooks on show (not the hidden ones), apart from every other figure.
+          required: [books, kinds, alsoPaper]
+          properties:
+            books: { type: integer }
+            kinds:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [kind, count]
+                properties:
+                  kind: { type: string, enum: [ebook, pdf, audiobook, comic] }
+                  count: { type: integer }
+            alsoPaper: { type: integer }

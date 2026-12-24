@@ -363,6 +363,10 @@ export const en = {
   'stats.subjects': 'Subjects',
   'stats.languages': 'Languages',
   'stats.unknownLanguage': 'Unknown',
+  'stats.digital.one': '{n} digital book',
+  'stats.digital.other': '{n} digital books',
+  'stats.alsoPaper': '{n} also on paper',
+  'stats.seeEbooks': 'See the ebooks',
   'stats.none': 'Nothing yet.',
 
   'drawer.label': 'Book details',

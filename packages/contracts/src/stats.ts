@@ -7,7 +7,10 @@
  * - Reading by year counts sessions finished as `read` in that year: distinct works and the pages of the
  *   edition of each session's copy. Acquired by year counts every copy (also retired) by `acquiredOn`.
  * - Rankings are by count, then by name; authors and subjects count works, languages count editions.
+ * - Ebooks are apart (`digital`): they never add to the figures of the books on paper. Hidden ebooks do not count.
  */
+import type { EbookKind } from './constants.js';
+
 export type CountBy = { key: string; count: number };
 
 export type StatsDTO = {
@@ -38,6 +41,13 @@ export type StatsDTO = {
   /** Language code of the edition; '' when unknown. */
   languages: CountBy[];
   wishlistOpen: number;
+  digital: {
+    books: number;
+    /** Books per kind of file, without the kinds there are none of; a book in several kinds counts in each. */
+    kinds: { kind: EbookKind; count: number }[];
+    /** Ebooks that are also a book of the library. */
+    alsoPaper: number;
+  };
 };
 
 export const STATS_TOP = 10;

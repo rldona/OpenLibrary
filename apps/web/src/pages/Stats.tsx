@@ -5,6 +5,7 @@ import { api } from '../api';
 import { ErrorState, LoadingState } from '../components/states';
 import { fmtPrice, langName } from '../lib/format';
 import { keys } from '../lib/queries';
+import { navigate } from '../lib/router';
 import { useI18n } from '../i18n';
 
 /** UC11: collection, reading and acquisitions, counting works and copies separately. */
@@ -32,6 +33,7 @@ function Figures({ s }: { s: StatsDTO }) {
   const count = (key: string, n: number) => t(`${key}.${n === 1 ? 'one' : 'other'}`, { n });
   const c = s.collection;
   const r = s.reading;
+  const d = s.digital;
   // The page is the h1; each card is an h2 and a chart inside a card an h3.
   return (
     <div className="stats">
@@ -52,6 +54,23 @@ function Figures({ s }: { s: StatsDTO }) {
           <p>
             {t('stats.value')}: <b>{c.value.map((v) => fmtPrice(v.cents, v.currency)).join(' + ')}</b>
           </p>
+        )}
+        {d.books > 0 && (
+          <div role="group" aria-labelledby="stats-digital">
+            <h3 id="stats-digital">{t('ebooks.digital')}</h3>
+            <p>
+              <b>{count('stats.digital', d.books)}</b>{' '}
+              <button className="btn sm" onClick={() => navigate('/ebooks')}>
+                {t('stats.seeEbooks')}
+              </button>
+            </p>
+            <p className="muted small">
+              {[
+                ...d.kinds.map((k) => `${t(`ebooks.kind.${k.kind}`)}: ${k.count}`),
+                ...(d.alsoPaper ? [t('stats.alsoPaper', { n: d.alsoPaper })] : []),
+              ].join(' · ')}
+            </p>
+          </div>
         )}
       </section>
 

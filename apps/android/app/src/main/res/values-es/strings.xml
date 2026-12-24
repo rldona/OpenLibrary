@@ -804,12 +804,15 @@
     <string name="stats_acquiredIncludesRetired_other">Incluye {n} ejemplares retirados</string>
     <string name="stats_addedSince">añadidos desde {year}</string>
     <string name="stats_allAddedIn">todos añadidos en {year}</string>
+    <string name="stats_alsoPaper">{n} también en papel</string>
     <string name="stats_authors">Autores</string>
     <string name="stats_averageRating">Valoración media</string>
     <string name="stats_booksWord_one">libro</string>
     <string name="stats_booksWord_other">libros</string>
     <string name="stats_collection">Colección</string>
     <string name="stats_copies">Ejemplares</string>
+    <string name="stats_digital_one">{n} libro digital</string>
+    <string name="stats_digital_other">{n} libros digitales</string>
     <string name="stats_editions">Ediciones</string>
     <string name="stats_fix_author">sin autor</string>
     <string name="stats_fix_language">sin idioma</string>
@@ -831,6 +834,7 @@
     <string name="stats_readN_other">{n} leídos</string>
     <string name="stats_retired">Retirados</string>
     <string name="stats_seeAll">Ver los {n}</string>
+    <string name="stats_seeEbooks">Ver los ebooks</string>
     <string name="stats_sessions">{finished} lecturas terminadas · {abandoned} abandonadas</string>
     <string name="stats_showAll">Ver todos ({n})</string>
     <string name="stats_showLess">Ver menos</string>
