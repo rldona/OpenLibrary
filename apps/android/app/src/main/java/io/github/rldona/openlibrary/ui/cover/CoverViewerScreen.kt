@@ -56,8 +56,8 @@ import kotlinx.coroutines.launch
 
 /** Shows the cover on the phone at once and lays the full-size one from the server over it when it arrives. */
 class CoverViewModel(c: AppContainer, id: String) : ViewModel() {
-    val thumb: File? = c.covers.file(id).takeIf { it.exists() }
-    var full by mutableStateOf<File?>(c.covers.fullFile(id).takeIf { it.exists() })
+    val thumb: File? = c.covers.file(id).takeIf { it.length() > 0 }
+    var full by mutableStateOf<File?>(c.covers.fullFile(id).takeIf { it.length() > 0 })
         private set
 
     init {

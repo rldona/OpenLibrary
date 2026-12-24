@@ -294,7 +294,7 @@ export type WorkDetail = {
 };
 
 /** `true`/`false` in a query string, or a boolean from code. */
-const QueryFlag = z.union([
+export const QueryFlag = z.union([
   z.boolean(),
   z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1'),
 ]);

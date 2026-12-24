@@ -190,6 +190,10 @@ data class SyncEbook(
     val formats: List<EbookFormat>,
     val folderPath: String,
     val addedAt: String,
+    val favorite: Boolean = false,
+    /** Out of the list; the file stays in Drive. */
+    val hidden: Boolean = false,
+    val notes: String = "",
 )
 
 @Serializable

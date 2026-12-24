@@ -1,10 +1,10 @@
 {
-  "epoch": "225d9c48-66c0-4bee-b347-05e2a48101b1",
+  "epoch": "f0b38f97-923f-4b49-992d-848ada6f994c",
   "cursor": 15,
   "serverTime": "2026-11-04T10:00:00.000Z",
   "works": [
     {
-      "id": "01a2a832-2ed5-7bbd-9e8e-35b337321dee",
+      "id": "01a2a858-017f-764f-b8fd-6fdbbd3d3891",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -20,7 +20,7 @@
       "favorite": false
     },
     {
-      "id": "01a2a832-2edb-7130-a19b-8f72ea1422e0",
+      "id": "01a2a858-0185-77dc-b176-bb5aeafaead6",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -38,11 +38,11 @@
   ],
   "editions": [
     {
-      "id": "01a2a832-2ed5-7e1e-ac73-a5fa77969f31",
+      "id": "01a2a858-017f-76e4-87d9-ace039cb6976",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "workId": "01a2a832-2ed5-7bbd-9e8e-35b337321dee",
+      "workId": "01a2a858-017f-764f-b8fd-6fdbbd3d3891",
       "title": null,
       "subtitle": null,
       "publisher": "Cátedra",
@@ -56,11 +56,11 @@
       "metadataSource": null
     },
     {
-      "id": "01a2a832-2edb-7b44-9a30-b9bcc30dc6e6",
+      "id": "01a2a858-0186-72e4-863f-e08eb77e8283",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "workId": "01a2a832-2edb-7130-a19b-8f72ea1422e0",
+      "workId": "01a2a858-0185-77dc-b176-bb5aeafaead6",
       "title": null,
       "subtitle": null,
       "publisher": null,
@@ -76,13 +76,13 @@
   ],
   "copies": [
     {
-      "id": "01a2a832-2ed5-7ade-b924-d8bd0418e9ec",
+      "id": "01a2a858-0180-7b47-aaeb-399e714074d5",
       "version": 2,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "editionId": "01a2a832-2ed5-7e1e-ac73-a5fa77969f31",
+      "editionId": "01a2a858-017f-76e4-87d9-ace039cb6976",
       "code": "EJ-0001",
-      "locationId": "01a2a832-2ed1-7100-86b6-6de62234e574",
+      "locationId": "01a2a858-017b-70f1-9e2c-f395bac6b246",
       "condition": "good",
       "acquiredOn": "2020-05-01",
       "priceCents": 1200,
@@ -93,11 +93,11 @@
       "retiredOn": "2026-11-04"
     },
     {
-      "id": "01a2a832-2edb-7047-be40-537a440dd290",
+      "id": "01a2a858-0186-774d-a4ea-61eca970f68e",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "editionId": "01a2a832-2edb-7b44-9a30-b9bcc30dc6e6",
+      "editionId": "01a2a858-0186-72e4-863f-e08eb77e8283",
       "code": "EJ-0002",
       "locationId": null,
       "condition": "good",
@@ -112,7 +112,7 @@
   ],
   "locations": [
     {
-      "id": "01a2a832-2ed1-7100-86b6-6de62234e574",
+      "id": "01a2a858-017b-70f1-9e2c-f395bac6b246",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -124,11 +124,11 @@
   ],
   "readings": [
     {
-      "id": "01a2a832-2ede-7e43-b8b0-edbf40dfa7dd",
+      "id": "01a2a858-0189-7d97-baa2-a70956524cc8",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "copyId": "01a2a832-2ed5-7ade-b924-d8bd0418e9ec",
+      "copyId": "01a2a858-0180-7b47-aaeb-399e714074d5",
       "status": "read",
       "startedOn": "2024-01-02",
       "finishedOn": "2026-11-04",
@@ -136,11 +136,11 @@
       "notes": "Nivola"
     },
     {
-      "id": "01a2a832-2ee0-7e3c-b114-188fbb9f8022",
+      "id": "01a2a858-018b-7c78-ab79-a28e56c2408d",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "copyId": "01a2a832-2ed5-7ade-b924-d8bd0418e9ec",
+      "copyId": "01a2a858-0180-7b47-aaeb-399e714074d5",
       "status": "reading",
       "startedOn": "2026-11-04",
       "finishedOn": null,
@@ -150,7 +150,7 @@
   ],
   "wishes": [
     {
-      "id": "01a2a832-2eeb-7195-b0c4-b18b9fa52b15",
+      "id": "01a2a858-0196-759e-ae9f-c2da19aed267",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -165,7 +165,7 @@
       "coverAssetId": null
     },
     {
-      "id": "01a2a832-2eec-79e8-831e-19699a28f04d",
+      "id": "01a2a858-0197-7ead-8d43-d88c26d8607e",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -176,11 +176,11 @@
       "priority": "normal",
       "notes": "",
       "status": "acquired",
-      "acquiredCopyId": "01a2a832-2ed5-7ade-b924-d8bd0418e9ec",
+      "acquiredCopyId": "01a2a858-0180-7b47-aaeb-399e714074d5",
       "coverAssetId": null
     },
     {
-      "id": "01a2a832-2eed-7dcc-8435-d40738440b4e",
+      "id": "01a2a858-0198-7734-845e-f1b6acb2fa33",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -197,22 +197,22 @@
   ],
   "quotes": [
     {
-      "id": "01a2a832-2ee8-744f-a363-38c3aca6f5d5",
+      "id": "01a2a858-0193-7cd7-9566-f3d71537e703",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "workId": "01a2a832-2ed5-7bbd-9e8e-35b337321dee",
-      "copyId": "01a2a832-2ed5-7ade-b924-d8bd0418e9ec",
+      "workId": "01a2a858-017f-764f-b8fd-6fdbbd3d3891",
+      "copyId": "01a2a858-0180-7b47-aaeb-399e714074d5",
       "text": "Mi vida es una niebla.",
       "page": 12,
       "note": ""
     },
     {
-      "id": "01a2a832-2eea-7642-a931-d85b9d565710",
+      "id": "01a2a858-0195-75d0-93d0-dbd499cbdff2",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "workId": "01a2a832-2ed5-7bbd-9e8e-35b337321dee",
+      "workId": "01a2a858-017f-764f-b8fd-6fdbbd3d3891",
       "copyId": null,
       "text": "Borrar",
       "page": null,
@@ -221,10 +221,10 @@
   ],
   "ebooks": [
     {
-      "id": "01a2a832-2eed-7299-a282-a6ddaecf15d9",
+      "id": "01a2a858-0198-7c6d-8605-3fd81e0000ad",
       "version": 1,
-      "createdAt": "2026-12-24T13:16:30.829Z",
-      "updatedAt": "2026-12-24T13:16:30.829Z",
+      "createdAt": "2026-12-24T13:57:49.592Z",
+      "updatedAt": "2026-12-24T13:57:49.592Z",
       "title": "Abel Sánchez",
       "authors": ["Miguel de Unamuno"],
       "subtitle": "Una historia de pasión",
@@ -236,6 +236,9 @@
       "isbn13": "9788437604947",
       "coverAssetId": null,
       "ownerFields": ["series"],
+      "favorite": false,
+      "hidden": false,
+      "notes": "",
       "formats": [
         {
           "format": "epub",
@@ -253,7 +256,7 @@
         }
       ],
       "folderPath": "Novelas",
-      "addedAt": "2026-12-24T13:16:30.829Z"
+      "addedAt": "2026-12-24T13:57:49.592Z"
     }
   ]
 }

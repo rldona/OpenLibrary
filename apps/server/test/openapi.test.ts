@@ -193,7 +193,9 @@ describe('openapi.yaml', () => {
     expect((snap.body.copies as unknown[]).length).toBe(2);
 
     await web.patch(`/works/${book.body.work.id}`, { baseVersion: 1, fields: { subtitle: 'Nivola' } });
-    await web.patch(`/ebooks/${ebook}`, { fields: { publisher: 'Alianza' } });
+    await web.patch(`/ebooks/${ebook}`, {
+      fields: { publisher: 'Alianza', favorite: true, notes: 'Sin leer' },
+    });
     await web.del(`/editions/${other.body.editions[0].id}`);
     await web.del(`/quotes/${doomed.body.quotes.find((q: { text: string }) => q.text === 'Borrar').id}`);
     expect((await web.del(`/wishlist/${unwanted.body.id}`)).status).toBe(204);

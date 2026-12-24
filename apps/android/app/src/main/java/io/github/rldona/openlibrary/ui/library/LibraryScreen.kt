@@ -586,20 +586,7 @@ private fun Filters(state: LibraryState, vm: LibraryViewModel) {
     // a line below.
     Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FitRow(gap = 8.dp) {
-            // Just the heart; TalkBack reads "Favorites".
-            val favorites = stringResource(R.string.nav_favorites)
-            FilterChip(
-                selected = state.favoritesOnly,
-                onClick = { vm.favoritesOnly.value = !state.favoritesOnly },
-                label = {
-                    Icon(
-                        if (state.favoritesOnly) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = favorites,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                },
-            )
+            FavoritesChip(state.favoritesOnly) { vm.favoritesOnly.value = !state.favoritesOnly }
             if (state.genres.isNotEmpty() || state.genre != null) GenreFilter(state) { vm.genre.value = it }
             ReadingFilter(state, onSelect = vm::setReading)
             LocationFilter(state, onSelect = vm::setLocation)
@@ -630,21 +617,20 @@ private fun Filters(state: LibraryState, vm: LibraryViewModel) {
 
 /**
  * Lays its children out in one row as wide as the screen, never wider. Each child asks for its natural
- * width; when they all fit, the space left over is shared by every child ([iconFirst]: but the first), and
+ * width; when they all fit, the space left over is shared by every child but the first (the heart), and
  * when they do not, only the widest ones shrink, to the same width, so short labels stay whole.
  */
 @Composable
-internal fun FitRow(gap: Dp, iconFirst: Boolean = true, content: @Composable () -> Unit) {
+internal fun FitRow(gap: Dp, content: @Composable () -> Unit) {
     Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
         val space = gap.roundToPx()
         val total = constraints.maxWidth
         val available = (total - space * (measurables.size - 1)).coerceAtLeast(0)
         val natural = measurables.map { it.maxIntrinsicWidth(constraints.maxHeight) }
         val widths = if (natural.sum() <= available) {
-            val fixed = if (iconFirst && measurables.size > 1) 1 else 0
-            val growing = (measurables.size - fixed).coerceAtLeast(1)
+            val growing = (measurables.size - 1).coerceAtLeast(1)
             val extra = (available - natural.sum()) / growing
-            natural.mapIndexed { i, w -> if (i < fixed) w else w + extra }
+            natural.mapIndexed { i, w -> if (i == 0 && measurables.size > 1) w else w + extra }
         } else {
             // The largest cap c with sum(min(w, c)) <= available.
             val sorted = natural.sorted()
@@ -841,8 +827,25 @@ private fun RatingFlap(value: Double, modifier: Modifier = Modifier) {
     }
 }
 
+/** The favorites filter: just the heart; TalkBack reads "Favorites". */
 @Composable
-private fun FavoriteBadge(modifier: Modifier = Modifier) {
+internal fun FavoritesChip(selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            Icon(
+                if (selected) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                contentDescription = stringResource(R.string.nav_favorites),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+    )
+}
+
+@Composable
+internal fun FavoriteBadge(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = CircleShape,
@@ -860,7 +863,7 @@ private fun FavoriteBadge(modifier: Modifier = Modifier) {
 
 /** The heart of a list row: a toggle, quiet until it is on. */
 @Composable
-private fun FavoriteButton(favorite: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun FavoriteButton(favorite: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     IconButton(onClick = onClick, modifier = modifier.size(32.dp)) {
         Icon(
             if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,

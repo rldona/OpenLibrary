@@ -372,6 +372,15 @@ class OfflineWritesTest {
     }
 
     @Test
+    fun marksOnAnEbookAreNotCorrections() = runBlocking {
+        writes.editEbook(db.ebooks().byId("b1")!!, buildJsonObject { put("favorite", true); put("hidden", true); put("notes", "Para el tren") })
+        val b = db.ebooks().byId("b1")!!
+        assertTrue(b.favorite && b.hidden)
+        assertEquals("Para el tren", b.notes)
+        assertEquals(listOf("series"), b.ownerFields)
+    }
+
+    @Test
     fun anEbooksCorrectionIsDroppedWithUseFile() = runBlocking {
         writes.useFileData(db.ebooks().byId("b1")!!, listOf("series"))
         // The value stays until the server says what the file has.

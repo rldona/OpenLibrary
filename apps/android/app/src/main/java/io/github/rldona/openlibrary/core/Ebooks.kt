@@ -23,11 +23,19 @@ private fun authorKey(b: EbookEntity) = fold(b.authors.firstOrNull().orEmpty())
  * The ebooks to show. Every word of [query] must start a word of the title, subtitle, series or authors, as on
  * the server; books without an author go last when sorting by author.
  */
-fun shapeEbooks(books: List<EbookEntity>, query: String, kind: String?, author: String?, sort: LibrarySort): List<EbookEntity> {
+fun shapeEbooks(
+    books: List<EbookEntity>,
+    query: String,
+    kind: String?,
+    author: String?,
+    sort: LibrarySort,
+    favorites: Boolean = false,
+): List<EbookEntity> {
     val terms = words(query)
     val by = author?.let(::fold)
     val kept = books.filter { b ->
-        (kind == null || b.formats.any { it.kind == kind }) &&
+        (!favorites || b.favorite) &&
+            (kind == null || b.formats.any { it.kind == kind }) &&
             (by == null || b.authors.any { fold(it) == by }) &&
             (terms.isEmpty() || words(listOfNotNull(b.title, b.subtitle, b.series).plus(b.authors).joinToString(" ")).let { w -> terms.all { t -> w.any { it.startsWith(t) } } })
     }.map { it to titleKey(it) }

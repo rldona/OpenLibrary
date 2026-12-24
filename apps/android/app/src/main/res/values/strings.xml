@@ -329,6 +329,9 @@
     <string name="ebooks_formats">Formats</string>
     <string name="ebooks_found_one">{n} book found</string>
     <string name="ebooks_found_other">{n} books found</string>
+    <string name="ebooks_hidden">Hidden</string>
+    <string name="ebooks_hiddenDone">“{title}” is hidden</string>
+    <string name="ebooks_hide">Hide from the list</string>
     <string name="ebooks_keepList">Keep the list</string>
     <string name="ebooks_kind_audiobook">Audiobooks</string>
     <string name="ebooks_kind_comic">Comics</string>
@@ -341,9 +344,11 @@
     <string name="ebooks_listKept">The list stays as it was.</string>
     <string name="ebooks_noneText">Choose your Google Drive folder on the web, in \"Ebooks\". The list appears here with the next sync.</string>
     <string name="ebooks_noneTitle">No ebooks yet</string>
+    <string name="ebooks_noNotes">No notes yet.</string>
     <string name="ebooks_notAvailable">Ebooks are not set up</string>
     <string name="ebooks_notAvailableText">The server needs the key of a Google service account (GOOGLE_SERVICE_ACCOUNT_KEY). The deployment guide explains how to create it.</string>
     <string name="ebooks_notConnected">No folder is connected, so this list is no longer updated.</string>
+    <string name="ebooks_notes">Notes</string>
     <string name="ebooks_open">Open in Drive</string>
     <string name="ebooks_openFailed">No app on this phone could open the link</string>
     <string name="ebooks_openFormat">Open {format} in Drive</string>
@@ -359,6 +364,8 @@
     <string name="ebooks_seriesIndex">Number in the series</string>
     <string name="ebooks_seriesIndexInvalid">Write a number, such as 2.</string>
     <string name="ebooks_settling">The folder is new: Google may take a few minutes to show all of it. The list will be checked again on its own.</string>
+    <string name="ebooks_show">Show in the list</string>
+    <string name="ebooks_shown">“{title}” is back in the list</string>
     <string name="ebooks_unread">reading data and covers ({n} files left)</string>
     <string name="ebooks_updated">updated {when}</string>
     <string name="ebooks_useFileCover">Use the file\'s cover</string>

@@ -315,6 +315,10 @@ export const ebooks = sqliteTable(
       .$type<EbookField[]>()
       .notNull()
       .default(sql`'[]'`),
+    /** The owner's marks: the files know nothing of them. */
+    favorite: integer('favorite', { mode: 'boolean' }).notNull().default(false),
+    hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
+    notes: text('notes').notNull().default(''),
     /** Derived from the book's files. */
     formats: text('formats', { mode: 'json' }).$type<EbookFormat[]>().notNull(),
     folderPath: text('folder_path').notNull(),

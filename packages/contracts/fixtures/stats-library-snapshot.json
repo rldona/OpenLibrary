@@ -1,10 +1,10 @@
 {
-  "epoch": "9d7268eb-08e4-4092-b695-0cf35abd1dee",
+  "epoch": "5e3bb36d-c0d8-4241-92d2-0a78ae985a65",
   "cursor": 29,
   "serverTime": "2026-11-04T10:00:00.000Z",
   "works": [
     {
-      "id": "01a2a832-2f0d-7405-9155-3ce2009ae37b",
+      "id": "01a2a858-01bd-794f-8639-dfad71a950a4",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -20,7 +20,7 @@
       "favorite": false
     },
     {
-      "id": "01a2a832-2f0f-753a-8e3b-e860037275fe",
+      "id": "01a2a858-01bf-776d-ac24-5420d3b0f904",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -36,7 +36,7 @@
       "favorite": false
     },
     {
-      "id": "01a2a832-2f11-76c4-8150-81518da149c6",
+      "id": "01a2a858-01c2-7ed0-8601-e79b6fd32d4c",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -52,7 +52,7 @@
       "favorite": false
     },
     {
-      "id": "01a2a832-2f16-7237-ba2e-5aaefb82fc02",
+      "id": "01a2a858-01c5-76c5-af57-d98c6191ca22",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -70,11 +70,11 @@
   ],
   "editions": [
     {
-      "id": "01a2a832-2f0d-7319-9031-1f71fc7a9e42",
+      "id": "01a2a858-01bd-7afa-bbfe-5589fc55f548",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "workId": "01a2a832-2f0d-7405-9155-3ce2009ae37b",
+      "workId": "01a2a858-01bd-794f-8639-dfad71a950a4",
       "title": null,
       "subtitle": null,
       "publisher": null,
@@ -88,11 +88,11 @@
       "metadataSource": null
     },
     {
-      "id": "01a2a832-2f0f-75e5-aca0-d416e623ef34",
+      "id": "01a2a858-01bf-7972-aca1-06a4bc99f048",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "workId": "01a2a832-2f0f-753a-8e3b-e860037275fe",
+      "workId": "01a2a858-01bf-776d-ac24-5420d3b0f904",
       "title": null,
       "subtitle": null,
       "publisher": null,
@@ -106,11 +106,11 @@
       "metadataSource": null
     },
     {
-      "id": "01a2a832-2f11-78d3-bd28-213d3c6b7aa8",
+      "id": "01a2a858-01c2-776d-9e49-43d7a581db24",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "workId": "01a2a832-2f11-76c4-8150-81518da149c6",
+      "workId": "01a2a858-01c2-7ed0-8601-e79b6fd32d4c",
       "title": null,
       "subtitle": null,
       "publisher": null,
@@ -124,11 +124,11 @@
       "metadataSource": null
     },
     {
-      "id": "01a2a832-2f16-74a9-a9df-5487129516a0",
+      "id": "01a2a858-01c6-7139-85c7-cb75e631f003",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "workId": "01a2a832-2f16-7237-ba2e-5aaefb82fc02",
+      "workId": "01a2a858-01c5-76c5-af57-d98c6191ca22",
       "title": null,
       "subtitle": null,
       "publisher": null,
@@ -144,13 +144,13 @@
   ],
   "copies": [
     {
-      "id": "01a2a832-2f0e-74f3-94d0-546174e1d520",
+      "id": "01a2a858-01be-7a3c-93f7-8a45aa6a2264",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "editionId": "01a2a832-2f0d-7319-9031-1f71fc7a9e42",
+      "editionId": "01a2a858-01bd-7afa-bbfe-5589fc55f548",
       "code": "EJ-0001",
-      "locationId": "01a2a832-2f0c-75eb-8a75-e487dff75dc0",
+      "locationId": "01a2a858-01bc-7f85-8fe7-eb08c02826fe",
       "condition": "good",
       "acquiredOn": "2023-02-01",
       "priceCents": 1000,
@@ -161,11 +161,11 @@
       "retiredOn": null
     },
     {
-      "id": "01a2a832-2f0f-7d69-8c5e-c0369c7c65e5",
+      "id": "01a2a858-01c0-7c1a-9bc4-3f9287ddf529",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "editionId": "01a2a832-2f0f-75e5-aca0-d416e623ef34",
+      "editionId": "01a2a858-01bf-7972-aca1-06a4bc99f048",
       "code": "EJ-0002",
       "locationId": null,
       "condition": "good",
@@ -178,11 +178,11 @@
       "retiredOn": null
     },
     {
-      "id": "01a2a832-2f11-721c-b483-2ab37fd05bf4",
+      "id": "01a2a858-01c2-7d67-9b66-fa394b3aee37",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "editionId": "01a2a832-2f11-78d3-bd28-213d3c6b7aa8",
+      "editionId": "01a2a858-01c2-776d-9e49-43d7a581db24",
       "code": "EJ-0003",
       "locationId": null,
       "condition": "good",
@@ -195,11 +195,11 @@
       "retiredOn": null
     },
     {
-      "id": "01a2a832-2f16-761c-bafe-ea6022f3f8f3",
+      "id": "01a2a858-01c6-775e-919a-9060c878964e",
       "version": 2,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "editionId": "01a2a832-2f16-74a9-a9df-5487129516a0",
+      "editionId": "01a2a858-01c6-7139-85c7-cb75e631f003",
       "code": "EJ-0005",
       "locationId": null,
       "condition": "good",
@@ -212,11 +212,11 @@
       "retiredOn": "2026-11-04"
     },
     {
-      "id": "01a2a832-2f17-721b-8242-d459629c6885",
+      "id": "01a2a858-01c7-79ac-8548-4d610cdb84d8",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "editionId": "01a2a832-2f0d-7319-9031-1f71fc7a9e42",
+      "editionId": "01a2a858-01bd-7afa-bbfe-5589fc55f548",
       "code": "EJ-0006",
       "locationId": null,
       "condition": "good",
@@ -231,7 +231,7 @@
   ],
   "locations": [
     {
-      "id": "01a2a832-2f0c-75eb-8a75-e487dff75dc0",
+      "id": "01a2a858-01bc-7f85-8fe7-eb08c02826fe",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
@@ -243,11 +243,11 @@
   ],
   "readings": [
     {
-      "id": "01a2a832-2f1c-7a01-9a5d-a8aa4d122fd4",
+      "id": "01a2a858-01cb-7aec-8e5c-2a74ff069c37",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "copyId": "01a2a832-2f0e-74f3-94d0-546174e1d520",
+      "copyId": "01a2a858-01be-7a3c-93f7-8a45aa6a2264",
       "status": "read",
       "startedOn": null,
       "finishedOn": "2023-03-01",
@@ -255,11 +255,11 @@
       "notes": ""
     },
     {
-      "id": "01a2a832-2f1d-7075-b772-d0ddf55ace0a",
+      "id": "01a2a858-01cd-746a-8327-f055673b6f5d",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "copyId": "01a2a832-2f0e-74f3-94d0-546174e1d520",
+      "copyId": "01a2a858-01be-7a3c-93f7-8a45aa6a2264",
       "status": "read",
       "startedOn": null,
       "finishedOn": "2025-01-10",
@@ -267,11 +267,11 @@
       "notes": ""
     },
     {
-      "id": "01a2a832-2f26-7b18-846b-8c875c177b20",
+      "id": "01a2a858-01d4-7615-8a14-478635d0d8f1",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "copyId": "01a2a832-2f0f-7d69-8c5e-c0369c7c65e5",
+      "copyId": "01a2a858-01c0-7c1a-9bc4-3f9287ddf529",
       "status": "abandoned",
       "startedOn": null,
       "finishedOn": null,
@@ -279,11 +279,11 @@
       "notes": ""
     },
     {
-      "id": "01a2a832-2f27-7059-84a6-d0733b611407",
+      "id": "01a2a858-01d5-7981-ad3e-70d9922255ad",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "copyId": "01a2a832-2f11-721c-b483-2ab37fd05bf4",
+      "copyId": "01a2a858-01c2-7d67-9b66-fa394b3aee37",
       "status": "reading",
       "startedOn": "2026-11-04",
       "finishedOn": null,
@@ -291,11 +291,11 @@
       "notes": ""
     },
     {
-      "id": "01a2a832-2f28-75d6-b5f8-3e03aad26566",
+      "id": "01a2a858-01d6-74b5-9aed-a0281dc9609a",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",
-      "copyId": "01a2a832-2f16-761c-bafe-ea6022f3f8f3",
+      "copyId": "01a2a858-01c6-775e-919a-9060c878964e",
       "status": "read",
       "startedOn": null,
       "finishedOn": "2025-02-02",
@@ -305,7 +305,7 @@
   ],
   "wishes": [
     {
-      "id": "01a2a832-2f28-70d6-bfdd-ca61eaa4f919",
+      "id": "01a2a858-01d7-7317-9529-108761b12060",
       "version": 1,
       "createdAt": "2026-11-04T10:00:00.000Z",
       "updatedAt": "2026-11-04T10:00:00.000Z",

@@ -24,8 +24,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -57,6 +61,7 @@ import io.github.rldona.openlibrary.AppContainer
 import io.github.rldona.openlibrary.R
 import io.github.rldona.openlibrary.core.fmtDate
 import io.github.rldona.openlibrary.core.fmtSize
+import io.github.rldona.openlibrary.core.format
 import io.github.rldona.openlibrary.core.formatIsbn
 import io.github.rldona.openlibrary.core.languageName
 import io.github.rldona.openlibrary.core.str
@@ -68,10 +73,13 @@ import io.github.rldona.openlibrary.ui.components.EmptyState
 import io.github.rldona.openlibrary.ui.components.LoadingState
 import io.github.rldona.openlibrary.ui.components.LocalSnackbar
 import io.github.rldona.openlibrary.ui.components.readableWidth
+import io.github.rldona.openlibrary.ui.detail.NotesDialog
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 const val COVER_FIELD = "coverAssetId"
 
@@ -111,6 +119,14 @@ class EbookViewModel(private val c: AppContainer, id: String) : ViewModel() {
     val covers = c.covers
     val state = c.db.ebooks().one(id).map { EbookState(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    fun mark(book: EbookEntity, field: String, value: JsonPrimitive) =
+        viewModelScope.launch { c.writes.editEbook(book, JsonObject(mapOf(field to value))) }
+
+    /** Undoes hiding (or showing) a book, on the row as it is now. The app's scope: this screen may be gone. */
+    fun setHidden(id: String, hidden: Boolean) = c.appScope.launch {
+        c.db.ebooks().byId(id)?.let { c.writes.editEbook(it, JsonObject(mapOf("hidden" to JsonPrimitive(hidden)))) }
+    }
+
     fun useFile(book: EbookEntity, fields: List<String>) = viewModelScope.launch { c.writes.useFileData(book, fields) }
 }
 
@@ -144,19 +160,29 @@ fun EbookScreen(
     val snackbar = LocalSnackbar.current
     val openFailed = stringResource(R.string.ebooks_openFailed)
     val filePending = stringResource(R.string.ebooks_fileDataPending)
+    val hiddenDone = stringResource(R.string.ebooks_hiddenDone)
+    val shownDone = stringResource(R.string.ebooks_shown)
     var menu by remember { mutableStateOf(false) }
+    var editingNotes by remember { mutableStateOf(false) }
 
     BackScaffold(
         "",
         onBack,
         actions = {
             if (book != null) {
+                IconButton(onClick = { vm.mark(book, "favorite", JsonPrimitive(!book.favorite)) }) {
+                    Icon(
+                        if (book.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = stringResource(if (book.favorite) R.string.favorites_remove else R.string.favorites_add),
+                        tint = if (book.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 IconButton(onClick = { onEdit(book.id) }, modifier = Modifier.testTag("editEbook")) {
                     Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.drawer_editBook))
                 }
                 val data = book.ownerFields - COVER_FIELD
                 val cover = book.ownerFields.filter { it == COVER_FIELD }
-                if (book.ownerFields.isNotEmpty()) Box {
+                Box {
                     IconButton(onClick = { menu = true }) {
                         Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.common_more))
                     }
@@ -172,6 +198,20 @@ fun EbookScreen(
                                 },
                             )
                         }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (book.hidden) R.string.ebooks_show else R.string.ebooks_hide)) },
+                            leadingIcon = { Icon(if (book.hidden) Icons.Default.Visibility else Icons.Default.VisibilityOff, contentDescription = null) },
+                            onClick = {
+                                menu = false
+                                vm.setHidden(book.id, !book.hidden)
+                                snackbar.showUndo(
+                                    format(if (book.hidden) shownDone else hiddenDone, "title" to book.title),
+                                    onUndo = { vm.setHidden(book.id, book.hidden) },
+                                    onDismiss = {},
+                                )
+                                if (!book.hidden) onBack()
+                            },
+                        )
                     }
                 }
             }
@@ -200,8 +240,30 @@ fun EbookScreen(
                     FormatRow(f) { link -> if (!openLink(context, link)) snackbar.showMessage(openFailed) }
                 }
             }
+            Notes(book.notes) { editingNotes = true }
             Facts(book)
         }
+        if (editingNotes) {
+            NotesDialog(book.notes, title = stringResource(R.string.ebooks_notes), onDismiss = { editingNotes = false }) {
+                editingNotes = false
+                if (it != book.notes) vm.mark(book, "notes", JsonPrimitive(it))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Notes(notes: String, onEdit: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            SectionTitle(stringResource(R.string.ebooks_notes))
+            Text(
+                notes.ifBlank { stringResource(R.string.ebooks_noNotes) },
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (notes.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.reading_editNotes)) }
     }
 }
 

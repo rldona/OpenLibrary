@@ -106,6 +106,13 @@
       "when": 1798118158291,
       "tag": "0014_log_ebooks",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1798120667159,
+      "tag": "0015_ebook_marks",
+      "breakpoints": true
     }
   ]
 }

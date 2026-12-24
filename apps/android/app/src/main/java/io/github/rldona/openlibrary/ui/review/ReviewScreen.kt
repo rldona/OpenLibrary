@@ -172,6 +172,8 @@ private fun fieldLabel(field: String): Int =
         "condition" -> R.string.copy_condition
         "acquiredOn" -> R.string.copy_acquiredOn
         "notes" -> R.string.copy_notes
+        "favorite" -> R.string.nav_favorites
+        "hidden" -> R.string.ebooks_hidden
         "name" -> R.string.locations_name
         "kind" -> R.string.locations_kind
         "rating" -> R.string.reading_rating

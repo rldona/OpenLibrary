@@ -15,6 +15,7 @@ import {
   uuidv7,
   type EbookDTO,
   type EbookFacets,
+  type EbookField,
   type EbookFields,
   type EbookFolders,
   type EbookFormat,
@@ -57,6 +58,9 @@ const READERS = 3;
 const MAX_FAILURES = 3;
 
 const STATE_KEY = 'ebooks.state';
+
+/** What the owner says of a book and no file can: never listed as a correction. */
+const MARKS = new Set<string>(['favorite', 'hidden', 'notes']);
 
 type State = {
   folder: { id: string; name: string };
@@ -146,6 +150,7 @@ export class EbooksService {
       lastError: s?.lastError ? t(s.lastError.key, s.lastError.params) : null,
       unread: s ? this.unread().length : 0,
       total: this.visible().length,
+      hidden: this.visible().filter((b) => b.hidden).length,
       pendingRemoval: s?.pendingRemoval ?? null,
     };
   }
@@ -399,6 +404,7 @@ export class EbooksService {
         const files = g.files.map((f) => ({ ...f, absentSince: null, data: null, coverAssetId: null }));
         const row: EbookRow = {
           ...{ id, version: 1, createdAt: at, updatedAt: at, deletedAt: null, missingSince: null, addedAt },
+          ...{ favorite: false, hidden: false, notes: '' },
           ...{ ...sorted(describe(files)), ownerFields: [], formats: [], folderPath: files[0]!.folderPath },
         };
         db.insert(ebooks).values(row).run();
@@ -553,7 +559,8 @@ export class EbooksService {
             conflicts: conflicts.map((field) => ({ field, current: b[field], yours: fields[field] })),
           });
       }
-      const ownerFields = [...new Set([...b.ownerFields, ...changed])]
+      const corrections = changed.filter((k): k is EbookField => !MARKS.has(k));
+      const ownerFields = [...new Set([...b.ownerFields, ...corrections])]
         .filter((k) => !useFile.includes(k))
         .sort();
       const next = { ...corrected, ownerFields };
@@ -598,6 +605,8 @@ export class EbooksService {
     const terms = fold(q.q).match(/[\p{L}\p{N}]+/gu) ?? [];
     const author = q.author && fold(q.author);
     const items = this.visible().filter((b) => {
+      if (b.hidden !== q.hidden) return false;
+      if (q.favorite !== undefined && b.favorite !== q.favorite) return false;
       if (q.kind && !b.formats.some((f) => f.kind === q.kind)) return false;
       if (author && !b.authors.some((a) => fold(a) === author)) return false;
       const words = terms.length
@@ -632,8 +641,9 @@ export class EbooksService {
     return toDTO(this.row(id));
   }
 
-  facets(): EbookFacets {
-    const books = this.visible();
+  facets(hidden = false): EbookFacets {
+    const all = this.visible();
+    const books = all.filter((b) => b.hidden === hidden);
     const authors = new Map<string, { name: string; count: number }>();
     for (const name of books.flatMap((b) => b.authors)) {
       const a = authors.get(fold(name));
@@ -648,6 +658,8 @@ export class EbooksService {
       authors: [...authors.values()].sort((a, b) =>
         authorSortKey([a.name]) < authorSortKey([b.name]) ? -1 : 1,
       ),
+      favorites: books.filter((b) => b.favorite).length,
+      hidden: all.filter((b) => b.hidden).length,
     };
   }
 }
@@ -694,6 +706,9 @@ const toDTO = (b: EbookRow): EbookDTO => ({
   isbn13: b.isbn13,
   coverAssetId: b.coverAssetId,
   ownerFields: b.ownerFields,
+  favorite: b.favorite,
+  hidden: b.hidden,
+  notes: b.notes,
   formats: b.formats,
   folderPath: b.folderPath,
   addedAt: b.addedAt,

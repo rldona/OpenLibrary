@@ -35,7 +35,7 @@ class SyncContractTest {
     fun pullFixtureDecodes() {
         val p = strict.decodeFromString<SyncPullPage>(fixture("pull.json"))
         assertTrue(p.deleted.isNotEmpty())
-        assertTrue(p.ebooks.single().publisher == "Alianza")
+        assertTrue(p.ebooks.single().let { it.publisher == "Alianza" && it.favorite && !it.hidden && it.notes == "Sin leer" })
         assertTrue(p.cursor > 0)
     }
 

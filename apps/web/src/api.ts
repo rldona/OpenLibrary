@@ -173,7 +173,7 @@ export const api = {
   ebook: (id: string) => request<EbookDTO>('GET', `/ebooks/${encodeURIComponent(id)}`),
   patchEbook: (id: string, b: EbookPatch) =>
     request<EbookDTO>('PATCH', `/ebooks/${encodeURIComponent(id)}`, b),
-  ebookFacets: () => request<EbookFacets>('GET', '/ebooks/facets'),
+  ebookFacets: (hidden: boolean) => request<EbookFacets>('GET', `/ebooks/facets?${qs({ hidden })}`),
   ebookSource: () => request<EbookSource>('GET', '/ebooks/source'),
   ebookFolders: () => request<EbookFolders>('GET', '/ebooks/source/folders'),
   connectEbooks: (b: EbookSourceInput) => request<EbookSource>('PUT', '/ebooks/source', b),

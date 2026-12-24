@@ -15,6 +15,15 @@ import org.junit.Test
 
 class CoverStoreTest {
     @Test
+    fun aCoverLeftEmptyByAPowerCutIsMissing() {
+        val covers = CoverStore(Files.createTempDirectory("covers").toFile())
+        covers.file("a").createNewFile()
+        assertFalse(covers.has("a"))
+        covers.put("a", byteArrayOf(1))
+        assertTrue(covers.has("a"))
+    }
+
+    @Test
     fun whoeverWaitsForACoverLearnsThatItArrived() = runBlocking {
         val covers = CoverStore(Files.createTempDirectory("covers").toFile())
         assertFalse(covers.has("a"))

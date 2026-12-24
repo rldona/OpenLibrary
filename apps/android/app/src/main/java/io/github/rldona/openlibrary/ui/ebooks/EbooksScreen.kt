@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.outlined.CloudOff
@@ -95,6 +96,9 @@ import io.github.rldona.openlibrary.ui.components.Spacing
 import io.github.rldona.openlibrary.ui.components.SyncBar
 import io.github.rldona.openlibrary.ui.components.pageListItemColors
 import io.github.rldona.openlibrary.ui.library.DropdownLabel
+import io.github.rldona.openlibrary.ui.library.FavoriteBadge
+import io.github.rldona.openlibrary.ui.library.FavoriteButton
+import io.github.rldona.openlibrary.ui.library.FavoritesChip
 import io.github.rldona.openlibrary.ui.library.FitRow
 import io.github.rldona.openlibrary.ui.library.SORT_LABELS
 import io.github.rldona.openlibrary.ui.library.ViewSortMenu
@@ -106,6 +110,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** Several of a kind ("Audiobooks"), for the filter. */
 @StringRes
@@ -120,14 +126,20 @@ fun ebookKindLabel(kind: String): Int =
 data class EbooksState(
     val items: List<EbookEntity> = emptyList(),
     val loaded: Boolean = false,
-    /** In the whole list, before searching or filtering. */
+    /** Every ebook, the hidden ones too, before searching or filtering. */
     val total: Int = 0,
+    /** How many are hidden, and whether they are what is shown. */
+    val hiddenCount: Int = 0,
+    val hidden: Boolean = false,
+    val favorites: Boolean = false,
     val kind: String? = null,
     val author: String? = null,
     val sort: LibrarySort = LibrarySort.Title,
     val kinds: List<Pair<String, Int>> = emptyList(),
     val authors: List<Pair<String, Int>> = emptyList(),
-)
+) {
+    val filtered get() = kind != null || author != null || favorites || hidden
+}
 
 /** The electronic books, from the local copy: works with the server off. */
 class EbooksViewModel(private val c: AppContainer) : ViewModel() {
@@ -136,6 +148,8 @@ class EbooksViewModel(private val c: AppContainer) : ViewModel() {
     val searchCleared = MutableStateFlow(0)
     val kind = MutableStateFlow<String?>(null)
     val author = MutableStateFlow<String?>(null)
+    val favorites = MutableStateFlow(false)
+    val hidden = MutableStateFlow(false)
     val covers = c.covers
     val status = c.sync.status
     val syncState = c.db.sync().stateFlow()
@@ -143,17 +157,48 @@ class EbooksViewModel(private val c: AppContainer) : ViewModel() {
     val problems = c.db.outbox().problemCount()
 
     val state: StateFlow<EbooksState> =
-        combine(c.db.ebooks().all(), query, kind, author, c.libraryPrefs.ebookSort) { all, q, k, a, sort ->
-            EbooksState(shapeEbooks(all, q, k, a, sort), true, all.size, k, a, sort, ebookKinds(all), ebookAuthors(all))
+        combine(
+            c.db.ebooks().all(),
+            query,
+            combine(kind, author, ::Pair),
+            combine(favorites, hidden, ::Pair),
+            c.libraryPrefs.ebookSort,
+        ) { all, q, (k, a), (fav, hid), sort ->
+            val side = all.filter { it.hidden == hid }
+            EbooksState(
+                items = shapeEbooks(side, q, k, a, sort, fav),
+                loaded = true,
+                total = all.size,
+                hiddenCount = all.count { it.hidden },
+                hidden = hid,
+                favorites = fav,
+                kind = k,
+                author = a,
+                sort = sort,
+                kinds = ebookKinds(side),
+                authors = ebookAuthors(side),
+            )
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EbooksState())
 
     fun setSort(sort: LibrarySort) = viewModelScope.launch { c.libraryPrefs.setEbookSort(sort) }
 
     /** Only the ebooks by [name]: whatever was searched or filtered before goes. */
     fun showAuthor(name: String) {
-        kind.value = null
+        showHidden(false)
         author.value = name
         searchCleared.value++
+    }
+
+    /** The hidden books are another list, with its own formats and authors: the filters start again. */
+    fun showHidden(on: Boolean) {
+        kind.value = null
+        author.value = null
+        favorites.value = false
+        hidden.value = on
+    }
+
+    fun toggleFavorite(book: EbookEntity) = viewModelScope.launch {
+        c.writes.editEbook(book, JsonObject(mapOf("favorite" to JsonPrimitive(!book.favorite))))
     }
 
     fun refresh() = viewModelScope.launch { c.sync.sync() }
@@ -253,7 +298,7 @@ fun EbooksScreen(
                         windowInsets = WindowInsets(0),
                         scrollBehavior = searchScroll,
                     )
-                    Filters(state, onKind = { vm.kind.value = it }, onAuthor = { vm.author.value = it })
+                    Filters(state, vm)
                 }
                 SyncBar(status, sync?.lastSyncAt, now, pending = pending, problems = problems, onReview = onReview, onlyProblems = true)
             }
@@ -271,20 +316,26 @@ fun EbooksScreen(
                 !state.loaded -> LoadingState()
                 state.total == 0 ->
                     EmptyState(Icons.Outlined.CloudOff, stringResource(R.string.ebooks_noneTitle), text = stringResource(R.string.ebooks_noneText))
+                state.items.isEmpty() && state.favorites && state.kind == null && state.author == null && text.text.isEmpty() ->
+                    EmptyState(
+                        Icons.Default.FavoriteBorder,
+                        stringResource(R.string.favorites_emptyTitle),
+                        text = stringResource(R.string.favorites_emptyText),
+                    )
                 state.items.isEmpty() ->
                     EmptyState(
                         Icons.Default.SearchOff,
                         stringResource(R.string.library_noMatchesTitle),
                         text = stringResource(R.string.library_noMatchesText),
                     )
-                else -> Books(state, vm.covers, grid, sharedTransitionScope, animatedVisibilityScope, onOpen)
+                else -> Books(state, vm.covers, grid, sharedTransitionScope, animatedVisibilityScope, vm::toggleFavorite, onOpen)
             }
         }
     }
 
     ExpandedFullScreenSearchBar(state = searchState, inputField = inputField) {
-        if (state.kind != null || state.author != null) {
-            Filters(state, onKind = { vm.kind.value = it }, onAuthor = { vm.author.value = it })
+        if (state.filtered) {
+            Filters(state, vm)
         }
         when {
             text.text.isEmpty() -> Unit
@@ -293,7 +344,7 @@ fun EbooksScreen(
             else ->
                 LazyColumn(Modifier.fillMaxSize()) {
                     items(state.items, key = { it.id }) { b ->
-                        BookRow(b, vm.covers) {
+                        BookRow(b, vm.covers, onFavorite = { vm.toggleFavorite(b) }) {
                             // Closed at once: the book slides in over the list, not over the search.
                             scope.launch { searchState.snapTo(0f) }
                             onOpen(b.id)
@@ -304,18 +355,19 @@ fun EbooksScreen(
     }
 }
 
-/** Format and author, each a dropdown with how many books it has. */
+/** Favorites, format, author and, when there are any, the hidden books, in one row that always fits. */
 @Composable
-private fun Filters(state: EbooksState, onKind: (String?) -> Unit, onAuthor: (String?) -> Unit) {
+private fun Filters(state: EbooksState, vm: EbooksViewModel) {
     Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-        FitRow(gap = 8.dp, iconFirst = false) {
+        FitRow(gap = 8.dp) {
+            FavoritesChip(state.favorites) { vm.favorites.value = !state.favorites }
             FilterMenu(
                 state.kind?.let { stringResource(ebookKindLabel(it)) } ?: stringResource(R.string.book_format),
                 stringResource(R.string.ebooks_anyFormat),
                 state.kinds.map { (k, n) -> Triple(k, stringResource(ebookKindLabel(k)), n) },
                 state.kind,
                 "ebookKind",
-                onKind,
+                { vm.kind.value = it },
             )
             FilterMenu(
                 state.author ?: stringResource(R.string.ebooks_author),
@@ -323,8 +375,18 @@ private fun Filters(state: EbooksState, onKind: (String?) -> Unit, onAuthor: (St
                 state.authors.map { (a, n) -> Triple(a, a, n) },
                 state.author,
                 "ebookAuthor",
-                onAuthor,
+                { vm.author.value = it },
             )
+            if (state.hiddenCount > 0 || state.hidden) {
+                FilterChip(
+                    modifier = Modifier.testTag("ebooksHidden"),
+                    selected = state.hidden,
+                    onClick = { vm.showHidden(!state.hidden) },
+                    label = {
+                        Text(stringResource(R.string.ebooks_hidden) + " " + state.hiddenCount, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                )
+            }
         }
     }
 }
@@ -375,6 +437,7 @@ private fun Books(
     grid: Boolean,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
+    onFavorite: (EbookEntity) -> Unit,
     onOpen: (String) -> Unit,
 ) {
     val header = @Composable { modifier: Modifier ->
@@ -402,7 +465,7 @@ private fun Books(
             item { header(Modifier.padding(horizontal = 16.dp)) }
             items(state.items, key = { it.id }) { b ->
                 Column {
-                    BookRow(b, covers, shared(b.id)) { onOpen(b.id) }
+                    BookRow(b, covers, shared(b.id), onFavorite = { onFavorite(b) }) { onOpen(b.id) }
                     HorizontalDivider(Modifier.padding(start = 82.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
@@ -422,7 +485,11 @@ private fun Books(
                 Modifier.clip(MaterialTheme.shapes.small).clickable { onOpen(b.id) }.padding(2.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                FillCover(covers, b.coverAssetId, b.title, b.authors, provisional = false, modifier = shared(b.id))
+                Box {
+                    FillCover(covers, b.coverAssetId, b.title, b.authors, provisional = false, modifier = shared(b.id))
+                    // Only favorites wear the heart, as in the library; the details toggle it.
+                    if (b.favorite) FavoriteBadge(Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                }
                 Text(b.title, style = BookTitle.grid, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     b.authors.joinToString(", ").ifEmpty { stringResource(R.string.book_unknownAuthor) },
@@ -438,11 +505,12 @@ private fun Books(
 }
 
 @Composable
-private fun BookRow(b: EbookEntity, covers: CoverStore, coverModifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun BookRow(b: EbookEntity, covers: CoverStore, coverModifier: Modifier = Modifier, onFavorite: () -> Unit, onClick: () -> Unit) {
     ListItem(
         onClick = onClick,
         verticalAlignment = Alignment.Top,
         leadingContent = { Cover(covers, b.coverAssetId, b.title, Spacing.rowCover, modifier = coverModifier, authors = b.authors) },
+        trailingContent = { FavoriteButton(b.favorite, onClick = onFavorite) },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(

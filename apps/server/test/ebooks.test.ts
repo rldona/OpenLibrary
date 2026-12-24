@@ -250,6 +250,7 @@ describe('ebooks: the list', () => {
         { name: 'Ursula K. Le Guin', count: 1 },
         { name: 'George Orwell', count: 1 },
       ],
+      ...{ favorites: 0, hidden: 0 },
     });
   });
 
@@ -605,6 +606,51 @@ describe('ebooks: corrections', () => {
   });
 });
 
+describe('ebooks: marks', () => {
+  it("favorites, notes and hidden books are the owner's, not corrections, and survive every look", async () => {
+    const drive = fakeDrive();
+    drive.put('1', 'Ana Gil - Uno.epub');
+    drive.put('2', 'Ana Gil - Dos.pdf');
+    drive.put('3', 'Factura.pdf');
+    const { web, scan, list } = await setup(drive);
+    const id = Object.fromEntries((await list()).map((b) => [b.title, b.id]));
+    const first = await web.patch(`/ebooks/${id.Uno}`, {
+      fields: { favorite: true, notes: ' Para el tren ' },
+    });
+    expect(first.body).toMatchObject({ favorite: true, notes: 'Para el tren', ownerFields: [] });
+    await web.patch(`/ebooks/${id.Factura}`, { fields: { hidden: true } });
+
+    drive.put('1', 'Ana Gil - Uno y medio.epub');
+    await scan();
+    await scan(11);
+    const titles = async (q: string) =>
+      (await web.get(`/ebooks?${q}`)).body.items.map((b: EbookDTO) => b.title);
+    expect(await titles('')).toEqual(['Dos', 'Uno y medio']);
+    expect(await titles('favorite=true')).toEqual(['Uno y medio']);
+    expect(await titles('hidden=true')).toEqual(['Factura']);
+    expect((await web.get(`/ebooks/${id.Uno}`)).body.notes).toBe('Para el tren');
+    // A hidden book still opens, so it can be shown again.
+    expect((await web.get(`/ebooks/${id.Factura}`)).status).toBe(200);
+    expect((await web.get('/ebooks/facets')).body).toMatchObject({
+      kinds: [
+        { kind: 'ebook', count: 1 },
+        { kind: 'pdf', count: 1 },
+      ],
+      ...{ favorites: 1, hidden: 1 },
+    });
+    expect((await web.get('/ebooks/facets?hidden=true')).body).toMatchObject({
+      kinds: [{ kind: 'pdf', count: 1 }],
+      ...{ authors: [], favorites: 0, hidden: 1 },
+    });
+    expect((await web.get('/ebooks/source')).body).toMatchObject({ total: 3, hidden: 1 });
+
+    await web.patch(`/ebooks/${id.Factura}`, { fields: { hidden: false } });
+    expect(await titles('')).toHaveLength(3);
+    expect((await web.patch(`/ebooks/${id.Uno}`, { useFile: ['notes'] })).status).toBe(400);
+    expect((await web.patch(`/ebooks/${id.Uno}`, { fields: { notes: 'x'.repeat(5001) } })).status).toBe(400);
+  });
+});
+
 describe('ebooks: sync', () => {
   /** A phone: its own session, with what the server sends since the last time it asked. */
   async function phone(app: Awaited<ReturnType<typeof setup>>['app'], name = 'Pixel') {
@@ -689,6 +735,20 @@ describe('ebooks: sync', () => {
       status: 'applied',
     });
     expect((await pull()).ebooks).toMatchObject([{ title: 'Otro', ownerFields: [] }]);
+  });
+
+  it('marks made offline reach the server and the other devices', async () => {
+    const drive = fakeDrive();
+    drive.put('1', 'Ana Gil - Uno.epub');
+    const { app, list } = await setup(drive);
+    const [one, two] = [await phone(app), await phone(app, 'Tablet')];
+    const { id, version } = one.first.ebooks[0]!;
+    expect(one.first.ebooks[0]).toMatchObject({ favorite: false, hidden: false, notes: '' });
+    const fields = { favorite: true, hidden: true, notes: 'Mía' };
+    expect((await one.correct(id, { baseVersion: version, fields })).status).toBe('applied');
+    // A hidden book stays on the devices: it is their list that leaves it out.
+    expect(await two.pull()).toMatchObject({ ebooks: [{ id, ...fields, ownerFields: [] }], deleted: [] });
+    expect(await list()).toEqual([]);
   });
 
   it('two devices that correct the same field are a conflict; other fields are not', async () => {

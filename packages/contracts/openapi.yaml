@@ -549,7 +549,7 @@ components:
       additionalProperties: false
       description: >-
         A book of the owner's Google Drive folder. The server adds, changes and removes them as the folder
-        changes; a device only corrects them (`ebook.update`).
+        changes; a device only corrects and marks them (`ebook.update`).
       required:
         [
           id,
@@ -567,6 +567,9 @@ components:
           isbn13,
           coverAssetId,
           ownerFields,
+          favorite,
+          hidden,
+          notes,
           formats,
           folderPath,
           addedAt,
@@ -590,6 +593,9 @@ components:
           type: array
           items: { type: string }
           description: Fields the owner corrected; the files do not change them.
+        favorite: { type: boolean }
+        hidden: { type: boolean, description: Out of the list; the file stays in Drive. }
+        notes: { type: string }
         formats: { type: array, items: { $ref: '#/components/schemas/EbookFormat' } }
         folderPath:
           { type: string, description: 'Folders under the chosen one ("Novels / Le Guin"), or empty.' }

@@ -1,6 +1,6 @@
 # Ebooks — design
 
-> Status (2026-12-24): **E0 (trial, §14; `apps/server/scripts/ebooks-trial.mjs`), E1 (list on the web, §15), E2 (data, covers and corrections, §16) and E3 (sync and Android, §17) are done.** The sections below describe the whole feature. The open decisions are in §12. Claims about Google come from its documentation (§13) or from that trial.
+> Status (2026-12-24): **E0 (trial, §14; `apps/server/scripts/ebooks-trial.mjs`), E1 (list on the web, §15), E2 (data, covers and corrections, §16), E3 (sync and Android, §17) and the owner's marks (favorites, notes and hiding, §18) are done.** The sections below describe the whole feature. The open decisions are in §12. Claims about Google come from its documentation (§13) or from that trial.
 
 ## 1. Goal
 
@@ -237,7 +237,7 @@ Server: `apps/server/src/ebooks/` (`drive.ts` reads the folder, `names.ts` and `
 **Different from the sections above when E1 was finished** (§16 and §17 have what changed since)
 
 - Ebooks are not in the change log, the sync, `openapi.yaml` or the export: that arrives with E3, when something consumes them. They are in the database, so the snapshots include them, but a change in the list alone does not trigger a Drive backup: the list can be rebuilt from the folder.
-- No editing, favorites, notes, hiding, metadata from inside the files or real covers (E2). The covers are the generated ones.
+- No editing, metadata from inside the files or real covers (E2); no favorites, notes or hiding (§18). The covers are the generated ones.
 - Grouping rules 1 and 2 (Calibre, audio folders) are not there: the owner's folder has no such case (D2). Each audio file is a book.
 - `GET /ebooks/facets` gives the kinds and authors with their counts, like `/library/facets`.
 - The list is filtered and sorted in memory: a few thousand short rows.
@@ -263,7 +263,7 @@ Server: `epub.ts` (reads an EPUB in pieces), `reader.ts` (one file: data and cov
 - **The language is left empty when it cannot be right.** About 50 of the owner's 356 EPUBs declare a wrong one (*Crimen y castigo* in English, *El idiota* in Arabic). A language from outside the Iberian Peninsula is dropped when the ISBN is Spanish or the title has Spanish words. A few wrong ones remain.
 - PDFs give only their first page as a cover, and not when it is blank. Audiobooks and the other formats have no cover of their own: the cover search is there for them.
 - Corrections are sent without `baseVersion`: `PATCH /ebooks/{id}` takes `fields` (corrections, field by field; the last one wins) and `useFile` (fields that go back to the files). Conflicts between devices came with the change log, in E3 (§17).
-- Not there yet: favorites, notes, hiding, "Also on paper", Calibre folders and covers next to the files.
+- Not there yet: "Also on paper", Calibre folders and covers next to the files.
 
 **Details**
 
@@ -294,4 +294,17 @@ Server: ebooks are in the change log, `/sync/snapshot`, `/sync/pull` and `openap
 - The form sends only the fields that changed, because each one sent becomes a correction. A cover can be a photo or come from the gallery; looking for one online stays on the web.
 - A cover that finishes downloading is drawn at once on every screen (`CoverStore.has`): before, it appeared only when the screen was opened again.
 
-Not there yet: favorites, notes, hiding, "Also on paper", the digital line in the statistics, the export and the demo data.
+Not there yet: "Also on paper", the digital line in the statistics, the export and the demo data.
+
+## 18. Favorites, notes and hiding
+
+Three marks per ebook: `favorite`, `hidden` and `notes` (up to 5,000 characters). They travel like a correction, in the `fields` of `PATCH /ebooks/{id}` and of `ebook.update`, and conflict like one, but they are not corrections: no file says anything about them, so they are never listed in `ownerFields` and `useFile` does not accept them. Migration `0015_ebook_marks`, Room schema 9, `SYNC_FORMAT` 6.
+
+- **Hiding only takes a book out of the lists.** The file stays in Drive, and the book stays in the sync and in the details. `GET /ebooks` leaves hidden books out; `hidden=true` lists only them. A search does not find them, and the count of the section does not include them.
+- The "Hidden" filter appears once there is a hidden book. It is another list, with its own formats and authors, so the other filters start again.
+- Hiding, and showing again, can be undone from the message that confirms it.
+- Favorites are a filter of this section; the "Favorites" page of the web is still only for books on paper.
+- On the covers, the web shows the heart always, as a button; Android shows it only on favorites, as in the library. The list rows and the details toggle it on both.
+- A book missing from Drive keeps its marks and gets them back if the file returns within 30 days. After that it is deleted (§3), and its marks with it.
+
+**Covers after a power cut (Android).** `CoverStore` renamed a downloaded cover before its bytes were on disk, so losing power at that moment left an empty file, and the cover stayed blank for good. Now the file is synced to disk first, and an empty one counts as missing, so the next sync downloads it again.

@@ -54,6 +54,15 @@ class EbooksTest {
     }
 
     @Test
+    fun favoritesAloneAndWithTheOtherFilters() {
+        val marked = books.map { it.copy(favorite = it.id in "ab") }
+        val ids = { q: String, kind: String? -> shapeEbooks(marked, q, kind, null, LibrarySort.Title, favorites = true).joinToString("") { it.id } }
+        assertEquals("ab", ids("", null))
+        assertEquals("b", ids("", "audiobook"))
+        assertEquals("a", ids("brown", null))
+    }
+
+    @Test
     fun sortsIgnoringOpeningMarksAndLeavesUnknownAuthorsLast() {
         assertEquals("adbc", ids())
         assertEquals("adbc", ids(sort = LibrarySort.Author))

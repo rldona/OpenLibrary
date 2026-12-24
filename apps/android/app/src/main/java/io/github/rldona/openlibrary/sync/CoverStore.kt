@@ -15,28 +15,35 @@ class CoverStore(private val dir: File) {
 
     /** In a composable, a cover that is not there yet is drawn as soon as it is downloaded. */
     fun has(id: String): Boolean {
-        if (file(id).exists()) return true
+        if (stored(id)) return true
         arrived.intValue
         // Looked at again after subscribing: it may have arrived in between.
-        return file(id).exists()
+        return stored(id)
     }
+
+    /** An empty file is what a power cut left of a cover saved by an older version: it is downloaded again. */
+    private fun stored(id: String) = file(id).length() > 0
 
     /** Full-size version for the zoomable viewer, downloaded on demand. */
     fun fullFile(id: String): File = File(dir, "$id.full.jpg")
 
     fun putFull(id: String, bytes: ByteArray) {
-        dir.mkdirs()
-        val tmp = File(dir, "$id.full.part")
-        tmp.writeBytes(bytes)
-        tmp.renameTo(fullFile(id))
+        write(File(dir, "$id.full.part"), fullFile(id), bytes)
     }
 
     fun put(id: String, bytes: ByteArray) {
-        dir.mkdirs()
-        val tmp = File(dir, "$id.part")
-        tmp.writeBytes(bytes)
-        tmp.renameTo(file(id))
+        write(File(dir, "$id.part"), file(id), bytes)
         synchronized(arrived) { arrived.intValue++ }
+    }
+
+    /** On disk before it gets its name: otherwise losing power can leave the name with nothing inside. */
+    private fun write(tmp: File, target: File, bytes: ByteArray) {
+        dir.mkdirs()
+        tmp.outputStream().use {
+            it.write(bytes)
+            it.fd.sync()
+        }
+        tmp.renameTo(target)
     }
 
     /** Deletes covers no edition uses any more. */
