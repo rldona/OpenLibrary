@@ -39,6 +39,7 @@ import type { Fetch } from '../lookup/providers.js';
 import { describe } from './describe.js';
 import { EbooksDrive, type RemoteFile } from './drive.js';
 import { formatOf, groupFiles } from './group.js';
+import { paperBooks, paperIndex } from './paper.js';
 import { isReadable, readFile, type ReadResult } from './reader.js';
 
 const MINUTE = 60_000;
@@ -604,11 +605,13 @@ export class EbooksService {
   list(q: z.output<typeof EbookQuery>): EbookPage {
     const terms = fold(q.q).match(/[\p{L}\p{N}]+/gu) ?? [];
     const author = q.author && fold(q.author);
+    const paper = paperIndex(paperBooks(this.db));
     const items = this.visible().filter((b) => {
       if (b.hidden !== q.hidden) return false;
       if (q.favorite !== undefined && b.favorite !== q.favorite) return false;
       if (q.kind && !b.formats.some((f) => f.kind === q.kind)) return false;
       if (author && !b.authors.some((a) => fold(a) === author)) return false;
+      if (q.work && !paper(b).includes(q.work)) return false;
       const words = terms.length
         ? (fold([b.title, b.subtitle, b.series, ...b.authors].join(' ')).match(/[\p{L}\p{N}]+/gu) ?? [])
         : [];
@@ -628,7 +631,8 @@ export class EbooksService {
         cmp(a.sortTitle, b.sortTitle) ||
         cmp(a.id, b.id),
     );
-    return { items: items.slice(q.offset, q.offset + q.limit).map(toDTO), total: items.length };
+    const page = items.slice(q.offset, q.offset + q.limit);
+    return { items: page.map((b) => toDTO(b, paper(b))), total: items.length };
   }
 
   private row(id: string): EbookRow {
@@ -638,7 +642,8 @@ export class EbooksService {
   }
 
   get(id: string): EbookDTO {
-    return toDTO(this.row(id));
+    const b = this.row(id);
+    return toDTO(b, paperIndex(paperBooks(this.db))(b));
   }
 
   facets(hidden = false): EbookFacets {
@@ -693,7 +698,7 @@ function readBefore(f: Found, before: FileRow | undefined): ReadResult {
   return { data, coverAssetId, readState: before && sameContent(before, f) ? before.readState : 'pending' };
 }
 
-const toDTO = (b: EbookRow): EbookDTO => ({
+const toDTO = (b: EbookRow, paper: string[]): EbookDTO => ({
   id: b.id,
   title: b.title,
   subtitle: b.subtitle,
@@ -712,6 +717,7 @@ const toDTO = (b: EbookRow): EbookDTO => ({
   formats: b.formats,
   folderPath: b.folderPath,
   addedAt: b.addedAt,
+  paper: paper[0] ?? null,
 });
 
 function formatsOf(files: FileRow[]): EbookFormat[] {

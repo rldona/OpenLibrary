@@ -1,6 +1,6 @@
 # Ebooks — design
 
-> Status (2026-12-24): **E0 (trial, §14; `apps/server/scripts/ebooks-trial.mjs`), E1 (list on the web, §15), E2 (data, covers and corrections, §16), E3 (sync and Android, §17) and the owner's marks (favorites, notes and hiding, §18) are done.** The sections below describe the whole feature. The open decisions are in §12. Claims about Google come from its documentation (§13) or from that trial.
+> Status (2026-12-24): **E0 (trial, §14; `apps/server/scripts/ebooks-trial.mjs`), E1 (list on the web, §15), E2 (data, covers and corrections, §16), E3 (sync and Android, §17) and the owner's marks (favorites, notes and hiding, §18) and "Also on paper" (§19) are done.** The sections below describe the whole feature. The open decisions are in §12. Claims about Google come from its documentation (§13) or from that trial.
 
 ## 1. Goal
 
@@ -263,7 +263,7 @@ Server: `epub.ts` (reads an EPUB in pieces), `reader.ts` (one file: data and cov
 - **The language is left empty when it cannot be right.** About 50 of the owner's 356 EPUBs declare a wrong one (*Crimen y castigo* in English, *El idiota* in Arabic). A language from outside the Iberian Peninsula is dropped when the ISBN is Spanish or the title has Spanish words. A few wrong ones remain.
 - PDFs give only their first page as a cover, and not when it is blank. Audiobooks and the other formats have no cover of their own: the cover search is there for them.
 - Corrections are sent without `baseVersion`: `PATCH /ebooks/{id}` takes `fields` (corrections, field by field; the last one wins) and `useFile` (fields that go back to the files). Conflicts between devices came with the change log, in E3 (§17).
-- Not there yet: "Also on paper", Calibre folders and covers next to the files.
+- Not there yet: "Also on paper" (§19), Calibre folders and covers next to the files.
 
 **Details**
 
@@ -294,7 +294,7 @@ Server: ebooks are in the change log, `/sync/snapshot`, `/sync/pull` and `openap
 - The form sends only the fields that changed, because each one sent becomes a correction. A cover can be a photo or come from the gallery; looking for one online stays on the web.
 - A cover that finishes downloading is drawn at once on every screen (`CoverStore.has`): before, it appeared only when the screen was opened again.
 
-Not there yet: "Also on paper", the digital line in the statistics, the export and the demo data.
+Not there yet: "Also on paper" (§19), the digital line in the statistics, the export and the demo data.
 
 ## 18. Favorites, notes and hiding
 
@@ -308,3 +308,18 @@ Three marks per ebook: `favorite`, `hidden` and `notes` (up to 5,000 characters)
 - A book missing from Drive keeps its marks and gets them back if the file returns within 30 days. After that it is deleted (§3), and its marks with it.
 
 **Covers after a power cut (Android).** `CoverStore` renamed a downloaded cover before its bytes were on disk, so losing power at that moment left an empty file, and the cover stayed blank for good. Now the file is synced to disk first, and an empty one counts as missing, so the next sync downloads it again.
+
+## 19. Also on paper
+
+Tells which ebooks are also a book of the library, and goes from one to the other. As §6 says, it is calculated each time and never stored, so it follows every correction and every copy.
+
+An ebook is also a work of the library when the work has a copy that has not been retired and either:
+
+- one of its editions has the ebook's **ISBN**, or
+- the **title and an author** are the same. Accents, case and punctuation do not count. The subtitle may be inside the title or missing on one side, but two different subtitles are two books. For the author, the first one of either has to be among the other's, whatever the order of the words and without initials.
+
+It prefers missing a match to inventing one: "Los enemigos del comercio II" is not "Los enemigos del comercio", and a title without an author is not enough. A match that is missing is fixed by correcting the title, the author or the ISBN of either book. A wrong one cannot be dismissed.
+
+- **Server** (`ebooks/paper.ts`): `paper` in every ebook (the work's id, or null; the ISBN's work first if there are several) and `GET /ebooks?work={id}`, the ebooks of a work without the hidden ones. `paper` is not in the sync.
+- **Android** (`core/Paper.kt`) calculates the same from its own copy, offline. Both are checked with the same cases, `packages/contracts/fixtures/paper-match.json`: change the rules in both, and add the case there.
+- The ebook lists say "Paper" next to the formats, and the details have "Also on paper". A book on paper says "Also digital" in its details only: the library's covers already carry the heart, the rating and the copies.

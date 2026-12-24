@@ -23,6 +23,13 @@ export const keys = {
 };
 
 export const useLocations = () => useQuery({ queryKey: keys.locations, queryFn: api.locations });
+/** The ebooks that are also a work of the library. */
+export const useDigital = (workId: string | null) =>
+  useQuery({
+    queryKey: [...keys.ebooks, 'work', workId],
+    queryFn: () => api.ebooks({ work: workId! }),
+    enabled: !!workId,
+  });
 export const useFacets = () => useQuery({ queryKey: keys.facets, queryFn: api.facets });
 export const useWishlist = () => useQuery({ queryKey: keys.wishlist, queryFn: api.wishlist });
 
@@ -62,6 +69,8 @@ export function invalidateCatalog(qc: QueryClient, work?: WorkDetail) {
   void qc.invalidateQueries({ queryKey: keys.locations });
   void qc.invalidateQueries({ queryKey: keys.wishlist });
   void qc.invalidateQueries({ queryKey: keys.stats });
+  // Which ebooks are also on paper depends on the titles, authors, ISBN and copies of the catalog.
+  void qc.invalidateQueries({ queryKey: keys.ebooks });
 }
 export const useInvalidate = () => {
   const qc = useQueryClient();

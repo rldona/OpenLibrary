@@ -402,6 +402,7 @@ private fun App(c: AppContainer, connected: Boolean) {
                                 onEdit = { nav.navigate(EditEbookRoute(it)) },
                                 onCover = { assetId, title -> nav.navigate(CoverRoute(assetId, title)) },
                                 onAuthor = { nav.libraryRoot(EBOOK_AUTHOR_KEY, it) },
+                                onPaper = { nav.navigate(DetailRoute(it)) },
                             )
                         }
                         screen<EditEbookRoute>(topBar = true) { e ->
@@ -438,6 +439,7 @@ private fun App(c: AppContainer, connected: Boolean) {
                                 onEdit = { workId, editionId -> nav.navigate(EditBookRoute(workId, editionId)) },
                                 onCover = { id, title -> nav.navigate(CoverRoute(id, title)) },
                                 onSubject = { subject -> nav.libraryRoot(SEARCH_KEY, subject) },
+                                onEbook = { nav.navigate(EbookRoute(it)) },
                             )
                         }
                         screen<AddBookRoute>(topBar = true) { e ->

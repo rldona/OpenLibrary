@@ -78,6 +78,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import io.github.rldona.openlibrary.AppContainer
 import io.github.rldona.openlibrary.R
+import io.github.rldona.openlibrary.core.PaperIndex
 import io.github.rldona.openlibrary.core.ebookAuthors
 import io.github.rldona.openlibrary.core.ebookKinds
 import io.github.rldona.openlibrary.core.plural
@@ -103,6 +104,7 @@ import io.github.rldona.openlibrary.ui.library.FitRow
 import io.github.rldona.openlibrary.ui.library.SORT_LABELS
 import io.github.rldona.openlibrary.ui.library.ViewSortMenu
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -137,6 +139,8 @@ data class EbooksState(
     val sort: LibrarySort = LibrarySort.Title,
     val kinds: List<Pair<String, Int>> = emptyList(),
     val authors: List<Pair<String, Int>> = emptyList(),
+    /** The ids of those that are also on paper. */
+    val onPaper: Set<String> = emptySet(),
 ) {
     val filtered get() = kind != null || author != null || favorites || hidden
 }
@@ -178,7 +182,11 @@ class EbooksViewModel(private val c: AppContainer) : ViewModel() {
                 kinds = ebookKinds(side),
                 authors = ebookAuthors(side),
             )
-        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EbooksState())
+        }
+            .combine(c.db.ebooks().paperBooks().map(::PaperIndex)) { st, paper ->
+                st.copy(onPaper = st.items.filter { paper.worksOf(it).isNotEmpty() }.mapTo(HashSet()) { it.id })
+            }
+            .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EbooksState())
 
     fun setSort(sort: LibrarySort) = viewModelScope.launch { c.libraryPrefs.setEbookSort(sort) }
 
@@ -344,7 +352,7 @@ fun EbooksScreen(
             else ->
                 LazyColumn(Modifier.fillMaxSize()) {
                     items(state.items, key = { it.id }) { b ->
-                        BookRow(b, vm.covers, onFavorite = { vm.toggleFavorite(b) }) {
+                        BookRow(b, b.id in state.onPaper, vm.covers, onFavorite = { vm.toggleFavorite(b) }) {
                             // Closed at once: the book slides in over the list, not over the search.
                             scope.launch { searchState.snapTo(0f) }
                             onOpen(b.id)
@@ -427,7 +435,12 @@ private fun FilterMenu(
 }
 
 /** "EPUB · M4B". */
-private fun formats(b: EbookEntity) = b.formats.map { it.format.uppercase() }.distinct().joinToString(" · ")
+internal fun formatNames(b: EbookEntity) = b.formats.map { it.format.uppercase() }.distinct()
+
+/** "EPUB · M4B", and "Paper" if the book is also on a shelf. */
+@Composable
+private fun formats(b: EbookEntity, onPaper: Boolean) =
+    (formatNames(b) + listOfNotNull(stringResource(R.string.ebooks_paper).takeIf { onPaper })).joinToString(" · ")
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -465,7 +478,7 @@ private fun Books(
             item { header(Modifier.padding(horizontal = 16.dp)) }
             items(state.items, key = { it.id }) { b ->
                 Column {
-                    BookRow(b, covers, shared(b.id), onFavorite = { onFavorite(b) }) { onOpen(b.id) }
+                    BookRow(b, b.id in state.onPaper, covers, shared(b.id), onFavorite = { onFavorite(b) }) { onOpen(b.id) }
                     HorizontalDivider(Modifier.padding(start = 82.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
@@ -498,14 +511,14 @@ private fun Books(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(formats(b), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                Text(formats(b, b.id in state.onPaper), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
 @Composable
-private fun BookRow(b: EbookEntity, covers: CoverStore, coverModifier: Modifier = Modifier, onFavorite: () -> Unit, onClick: () -> Unit) {
+private fun BookRow(b: EbookEntity, onPaper: Boolean, covers: CoverStore, coverModifier: Modifier = Modifier, onFavorite: () -> Unit, onClick: () -> Unit) {
     ListItem(
         onClick = onClick,
         verticalAlignment = Alignment.Top,
@@ -522,7 +535,7 @@ private fun BookRow(b: EbookEntity, covers: CoverStore, coverModifier: Modifier 
                 )
                 val imprint = listOfNotNull(b.publisher, b.publishedYear?.toString()).joinToString(" · ")
                 if (imprint.isNotEmpty()) Text(imprint, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(formats(b), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(formats(b, onPaper), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
         },
         colors = pageListItemColors(),

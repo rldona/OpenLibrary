@@ -103,6 +103,12 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.heightIn
+import io.github.rldona.openlibrary.core.PaperIndex
+import io.github.rldona.openlibrary.data.EbookEntity
+import io.github.rldona.openlibrary.ui.ebooks.formatNames
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import io.github.rldona.openlibrary.core.subjectLabel
 
 data class DetailState(
@@ -112,6 +118,8 @@ data class DetailState(
     val locations: Map<String, LocationEntity> = emptyMap(),
     val readings: List<ReadingEntity> = emptyList(),
     val quotes: List<QuoteEntity> = emptyList(),
+    /** The same book in the digital side of the library. */
+    val ebooks: List<EbookEntity> = emptyList(),
     /** The database answered: a null [work] then means it does not exist (deleted elsewhere). */
     val loaded: Boolean = false,
 )
@@ -138,6 +146,11 @@ class DetailViewModel(private val c: AppContainer, private val workId: String) :
             ) { st, q ->
                 st.copy(quotes = q)
             }
+            .combine(
+                combine(c.db.ebooks().all(), c.db.ebooks().paperBooks().map(::PaperIndex)) { all, paper ->
+                    all.filter { !it.hidden && workId in paper.worksOf(it) }
+                }.flowOn(Dispatchers.Default),
+            ) { st, ebooks -> st.copy(ebooks = ebooks) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailState())
 
     /** Sends only what changed, so another device's edits to other fields are merged, not overwritten. */
@@ -276,6 +289,8 @@ fun DetailScreen(
     onCover: (assetId: String, title: String) -> Unit,
     /** A subject was tapped: search the library for it. */
     onSubject: (String) -> Unit = {},
+    /** The same book as an ebook. */
+    onEbook: (id: String) -> Unit = {},
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val lastPlace by vm.lastLocation.collectAsStateWithLifecycle(null)
@@ -384,6 +399,14 @@ fun DetailScreen(
                 QuotesCard(s.quotes, s.copies, vm::quote, onDelete = { q ->
                     if (vm.deleteQuote(q)) snackbar.showUndo(quoteDeleted, onUndo = { vm.undoDeleteQuote(q.id) }, onDismiss = { vm.commitDeleteQuote(q.id) })
                 }, row = true)
+                s.ebooks.forEach { b ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    DetailRow(
+                        stringResource(R.string.ebooks_alsoDigital) + if (s.ebooks.size > 1) " · " + b.title else "",
+                        trailing = formatNames(b).joinToString(" · "),
+                        chevron = true,
+                    ) { onEbook(b.id) }
+                }
                 s.editions.forEach { e ->
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     DetailRow(

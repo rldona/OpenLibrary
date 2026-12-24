@@ -164,8 +164,19 @@ interface CatalogDao {
 }
 
 /** The ebooks; the list is filtered and sorted in memory (ui/ebooks), a personal one is short. */
+/** An edition of a work that still has a copy, to tell which ebooks are also on paper. */
+data class PaperBook(val workId: String, val title: String, val subtitle: String?, val authors: List<String>, val isbn13: String?)
+
 @Dao
 interface EbookDao {
+    @Query(
+        """
+        SELECT w.id AS workId, w.title, w.subtitle, w.authors, e.isbn13
+        FROM editions e JOIN works w ON w.id = e.workId
+        WHERE w.id IN (SELECT o.workId FROM copies c JOIN editions o ON o.id = c.editionId WHERE c.status = 'active')
+        """,
+    )
+    fun paperBooks(): Flow<List<PaperBook>>
     @Query("SELECT * FROM ebooks") fun all(): Flow<List<EbookEntity>>
     @Query("SELECT * FROM ebooks WHERE id = :id") fun one(id: String): Flow<EbookEntity?>
     @Query("SELECT * FROM ebooks WHERE id = :id") suspend fun byId(id: String): EbookEntity?

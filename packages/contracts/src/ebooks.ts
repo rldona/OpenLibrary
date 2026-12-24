@@ -1,6 +1,6 @@
 /** Ebooks: the electronic books found in a folder of the owner's Google Drive. */
 import { z } from 'zod';
-import { EditionFields, patchOf, QueryFlag, WorkFields } from './catalog.js';
+import { EditionFields, Id, patchOf, QueryFlag, WorkFields } from './catalog.js';
 import { EBOOK_KINDS, EBOOK_SORTS, type EbookKind } from './constants.js';
 
 export const EbookQuery = z.object({
@@ -12,6 +12,8 @@ export const EbookQuery = z.object({
   favorite: QueryFlag.optional(),
   /** The hidden books, and only them, instead of the list. */
   hidden: QueryFlag.default(false),
+  /** Only the ebooks that are also this work of the library. */
+  work: Id.optional(),
   sort: z.enum(EBOOK_SORTS).default('title'),
   limit: z.coerce.number().int().min(1).max(500).default(100),
   offset: z.coerce.number().int().min(0).default(0),
@@ -74,6 +76,8 @@ export type EbookDTO = EbookFields &
     /** Folders under the chosen one ("Novels / Le Guin"); empty at its top level. */
     folderPath: string;
     addedAt: string;
+    /** The work of the library it also is, if any: a book on paper with a copy that is still there. */
+    paper: string | null;
   };
 export type EbookPage = { items: EbookDTO[]; total: number };
 export type EbookFacets = {

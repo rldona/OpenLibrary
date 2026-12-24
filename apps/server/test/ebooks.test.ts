@@ -651,6 +651,47 @@ describe('ebooks: marks', () => {
   });
 });
 
+describe('ebooks: also on paper', () => {
+  it('follows the copies of the library, and answers from both sides', async () => {
+    const drive = fakeDrive();
+    drive.put('1', 'George Orwell - 1984.epub');
+    drive.put('2', 'George Orwell - 1984 (apuntes).pdf');
+    drive.put('3', 'Ana Gil - Uno.epub');
+    const { web, list } = await setup(drive);
+    expect((await list()).map((b) => b.paper)).toEqual([null, null, null]);
+
+    const made = await web.post('/books', {
+      work: { title: '1984', authors: ['George Orwell'] },
+      edition: {},
+      copy: {},
+    });
+    const work = made.body.work.id as string;
+    const byTitle = async () => Object.fromEntries((await list()).map((b) => [b.title, b]));
+    const book = (await byTitle())['1984']!;
+    expect(book.paper).toBe(work);
+    expect((await byTitle()).Uno!.paper).toBeNull();
+    expect((await web.get(`/ebooks/${book.id}`)).body.paper).toBe(work);
+    expect(titles(await list(`?work=${work}`))).toEqual(['1984']);
+    expect((await web.get('/ebooks?work=nope')).status).toBe(400);
+
+    // A hidden ebook is not offered from the book on paper.
+    const hide = (hidden: boolean) => web.patch(`/ebooks/${book.id}`, { fields: { hidden } });
+    expect((await hide(true)).body.paper).toBe(work);
+    expect(await list(`?work=${work}`)).toEqual([]);
+    await hide(false);
+
+    // A book given away is no longer on paper.
+    const copy = made.body.editions[0].copies[0];
+    const retired = await web.patch(`/copies/${copy.id}`, {
+      baseVersion: copy.version,
+      fields: { status: 'retired', retiredReason: 'gifted' },
+    });
+    expect(retired.status).toBe(200);
+    expect((await byTitle())['1984']!.paper).toBeNull();
+    expect(await list(`?work=${work}`)).toEqual([]);
+  });
+});
+
 describe('ebooks: sync', () => {
   /** A phone: its own session, with what the server sends since the last time it asked. */
   async function phone(app: Awaited<ReturnType<typeof setup>>['app'], name = 'Pixel') {

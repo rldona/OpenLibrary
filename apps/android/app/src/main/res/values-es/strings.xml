@@ -293,6 +293,8 @@
     <string name="drawer_series">Serie: {series}</string>
     <string name="ebooks_addedOn">Añadido a Drive</string>
     <string name="ebooks_allAuthors">Todos los autores</string>
+    <string name="ebooks_alsoDigital">También en digital</string>
+    <string name="ebooks_alsoPaper">También en papel</string>
     <string name="ebooks_anyFormat">Todos los formatos</string>
     <string name="ebooks_author">Autor</string>
     <string name="ebooks_changeFolder">Cambiar de carpeta</string>
@@ -332,6 +334,7 @@
     <string name="ebooks_hidden">Ocultos</string>
     <string name="ebooks_hiddenDone">«{title}» está oculto</string>
     <string name="ebooks_hide">Ocultar de la lista</string>
+    <string name="ebooks_inLibrary">En tu biblioteca</string>
     <string name="ebooks_keepList">Conservar la lista</string>
     <string name="ebooks_kind_audiobook">Audiolibros</string>
     <string name="ebooks_kind_comic">Cómics</string>
@@ -361,6 +364,8 @@
     <string name="ebooks_removal_remove">Quitarlos</string>
     <string name="ebooks_removal_text">{n} de los {total} libros ya no están en la carpeta de Drive. ¿Los quito de la lista?</string>
     <string name="ebooks_scanning">buscando cambios en Drive…</string>
+    <string name="ebooks_seeDigital">Ver el ebook</string>
+    <string name="ebooks_seePaper">Ver el libro</string>
     <string name="ebooks_seriesIndex">Número en la serie</string>
     <string name="ebooks_seriesIndexInvalid">Escribe un número, como 2.</string>
     <string name="ebooks_settling">La carpeta es nueva: Google puede tardar unos minutos en mostrarla entera. La lista se revisará sola.</string>

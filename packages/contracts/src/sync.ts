@@ -127,7 +127,8 @@ export type SyncQuote = SyncMeta & {
 };
 
 /** Books come and go with the files in Drive: a device only corrects them. */
-export type SyncEbook = SyncMeta & EbookDTO;
+/** Without `paper`: each device looks for the book on paper in its own copy of the library. */
+export type SyncEbook = SyncMeta & Omit<EbookDTO, 'paper'>;
 
 export type SyncTombstone = { entity: SyncEntity; id: string; version: number; deletedAt: string };
 

@@ -293,6 +293,8 @@
     <string name="drawer_series">Series: {series}</string>
     <string name="ebooks_addedOn">Added to Drive</string>
     <string name="ebooks_allAuthors">All authors</string>
+    <string name="ebooks_alsoDigital">Also digital</string>
+    <string name="ebooks_alsoPaper">Also on paper</string>
     <string name="ebooks_anyFormat">All formats</string>
     <string name="ebooks_author">Author</string>
     <string name="ebooks_changeFolder">Change folder</string>
@@ -332,6 +334,7 @@
     <string name="ebooks_hidden">Hidden</string>
     <string name="ebooks_hiddenDone">“{title}” is hidden</string>
     <string name="ebooks_hide">Hide from the list</string>
+    <string name="ebooks_inLibrary">In your library</string>
     <string name="ebooks_keepList">Keep the list</string>
     <string name="ebooks_kind_audiobook">Audiobooks</string>
     <string name="ebooks_kind_comic">Comics</string>
@@ -361,6 +364,8 @@
     <string name="ebooks_removal_remove">Remove them</string>
     <string name="ebooks_removal_text">{n} of the {total} books are no longer in the Drive folder. Remove them from the list?</string>
     <string name="ebooks_scanning">looking for changes in Drive…</string>
+    <string name="ebooks_seeDigital">See the ebook</string>
+    <string name="ebooks_seePaper">See the book</string>
     <string name="ebooks_seriesIndex">Number in the series</string>
     <string name="ebooks_seriesIndexInvalid">Write a number, such as 2.</string>
     <string name="ebooks_settling">The folder is new: Google may take a few minutes to show all of it. The list will be checked again on its own.</string>

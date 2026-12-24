@@ -456,6 +456,7 @@ function FavoriteButton({
 }
 
 function Formats({ book }: { book: EbookDTO }) {
+  const { t } = useI18n();
   return (
     <span className="formats">
       {book.formats.map((f) => (
@@ -463,6 +464,7 @@ function Formats({ book }: { book: EbookDTO }) {
           {f.format.toUpperCase()}
         </span>
       ))}
+      {book.paper && <span className="badge paper">{t('ebooks.paper')}</span>}
     </span>
   );
 }
@@ -597,6 +599,21 @@ function EbookPanel() {
                   )}
                 </li>
               ))}
+              {b.paper && (
+                <li>
+                  <span>
+                    <b>{t('ebooks.alsoPaper')}</b>{' '}
+                    <span className="muted small">{t('ebooks.inLibrary')}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => navigate(`/?book=${encodeURIComponent(b.paper!)}`)}
+                  >
+                    {t('ebooks.seePaper')}
+                  </button>
+                </li>
+              )}
             </ul>
           </section>
           <section className="sec">
