@@ -1,5 +1,6 @@
 package io.github.rldona.openlibrary
 
+import io.github.rldona.openlibrary.core.CoverSearchQuery
 import io.github.rldona.openlibrary.network.ApiClient
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -54,6 +55,22 @@ class ApiClientTest {
         api.search("Taleb", null)
         val request = server.takeRequest()
         assertEquals(setOf("title"), request.url.queryParameterNames)
+    }
+
+    @Test
+    fun coverSearchSendsOnlyWhatIsKnownAndDecodesTheCovers() = runBlocking {
+        server.enqueue(ok(fixture("covers.json")))
+        server.enqueue(ok(fixture("covers.json")))
+        val r = api.covers(CoverSearchQuery(title = "¿Existe la suerte?", author = "Taleb", isbn = "9788432221477", language = "es"))
+        val book = server.takeRequest().url
+        assertEquals("/api/v1/lookup/covers", book.encodedPath)
+        assertEquals(setOf("title", "author", "isbn", "language"), book.queryParameterNames)
+        assertEquals("¿Existe la suerte?", book.queryParameter("title"))
+        assertEquals(listOf("Open Library", "Google Books", "Apple Books", "Open Library"), r.candidates.map { it.source })
+        assertEquals(true, r.candidates.single { it.source == "Apple Books" }.ebook)
+
+        api.covers(CoverSearchQuery(q = "taleb suerte"))
+        assertEquals("q=taleb%20suerte", server.takeRequest().url.encodedQuery)
     }
 
     @Test

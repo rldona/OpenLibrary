@@ -8,35 +8,40 @@
  * After a look, the data and covers of the new files are read in the background, and what the owner
  * corrected (`ownerFields`) is never overwritten.
  */
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, ne, notInArray } from 'drizzle-orm';
 import {
   EBOOK_KINDS,
   EBOOKS_STALE_MINUTES,
   uuidv7,
   type EbookDTO,
   type EbookFacets,
+  type EbookField,
   type EbookFields,
   type EbookFolders,
   type EbookFormat,
+  type EbookMarks,
   type EbookPage,
   type EbookPatch,
   type EbookQuery,
   type EbookRemovalAnswer,
   type EbookSource,
+  type ExportEbook,
   type Params,
 } from '@openlibrary/contracts';
 import type { z } from 'zod';
 import type { AssetService } from '../assets/service.js';
 import type { ServiceAccount } from '../config.js';
+import { ConflictError, recordChange } from '../catalog/changes.js';
 import { authorSortKey, fold } from '../catalog/text.js';
 import { deleteMeta, getMeta, setMeta, type Db } from '../db/client.js';
-import { ebookFiles, ebooks } from '../db/schema.js';
+import { changeLog, ebookFiles, ebooks } from '../db/schema.js';
 import { DriveError } from '../drive/client.js';
 import { badRequest, HttpError, notFound } from '../errors.js';
 import type { Fetch } from '../lookup/providers.js';
 import { describe } from './describe.js';
 import { EbooksDrive, type RemoteFile } from './drive.js';
 import { formatOf, groupFiles } from './group.js';
+import { paperBooks, paperIndex } from './paper.js';
 import { isReadable, readFile, type ReadResult } from './reader.js';
 
 const MINUTE = 60_000;
@@ -56,6 +61,9 @@ const READERS = 3;
 const MAX_FAILURES = 3;
 
 const STATE_KEY = 'ebooks.state';
+
+/** What the owner says of a book and no file can: never listed as a correction. */
+const MARKS = new Set<string>(['favorite', 'hidden', 'notes']);
 
 type State = {
   folder: { id: string; name: string };
@@ -145,6 +153,7 @@ export class EbooksService {
       lastError: s?.lastError ? t(s.lastError.key, s.lastError.params) : null,
       unread: s ? this.unread().length : 0,
       total: this.visible().length,
+      hidden: this.visible().filter((b) => b.hidden).length,
       pendingRemoval: s?.pendingRemoval ?? null,
     };
   }
@@ -182,8 +191,7 @@ export class EbooksService {
     this.db.transaction((tx) => {
       tx.delete(ebookFiles).run();
       for (const b of tx.select().from(ebooks).where(isNull(ebooks.deletedAt)).all()) {
-        const change = { deletedAt: at, updatedAt: at, version: b.version + 1 };
-        tx.update(ebooks).set(change).where(eq(ebooks.id, b.id)).run();
+        this.write(b, { deletedAt: at });
       }
     });
   }
@@ -399,6 +407,7 @@ export class EbooksService {
         const files = g.files.map((f) => ({ ...f, absentSince: null, data: null, coverAssetId: null }));
         const row: EbookRow = {
           ...{ id, version: 1, createdAt: at, updatedAt: at, deletedAt: null, missingSince: null, addedAt },
+          ...{ favorite: false, hidden: false, notes: '' },
           ...{ ...sorted(describe(files)), ownerFields: [], formats: [], folderPath: files[0]!.folderPath },
         };
         db.insert(ebooks).values(row).run();
@@ -435,11 +444,23 @@ export class EbooksService {
     return { added: created.size, updated, absentSince, held };
   }
 
-  /** Writes what changes in a book, if anything does. */
-  private write(b: EbookRow, next: Partial<EbookRow>): boolean {
-    if (same({ ...b, ...next }, b)) return false;
-    const change = { ...next, version: b.version + 1, updatedAt: this.now().toISOString() };
-    this.db.update(ebooks).set(change).where(eq(ebooks.id, b.id)).run();
+  /**
+   * Writes what changes in a book, if anything does, and logs it for the sync. Without a session it is
+   * the files' doing. Call it inside a transaction.
+   */
+  private write(b: EbookRow, next: Partial<EbookRow>, sessionId: string | null = null): boolean {
+    const changed = (Object.keys(next) as (keyof EbookRow)[]).filter((k) => !equal(b[k], next[k]));
+    if (!changed.length) return false;
+    const at = this.now().toISOString();
+    const version = b.version + 1;
+    this.db
+      .update(ebooks)
+      .set({ ...next, version, updatedAt: at })
+      .where(eq(ebooks.id, b.id))
+      .run();
+    const op = next.deletedAt ? 'delete' : version === 1 ? 'create' : 'update';
+    const fields = Object.fromEntries(changed.map((k) => [k, next[k]]));
+    recordChange(this.db, 'ebook', b.id, op, version, op === 'delete' ? {} : fields, at, sessionId);
     return true;
   }
 
@@ -514,43 +535,157 @@ export class EbooksService {
 
   // ---------- Corrections ----------
 
-  update(id: string, { fields, useFile }: z.output<typeof EbookPatch>): EbookDTO {
+  /**
+   * With `baseVersion`, a field that another device of the owner changed since is a conflict and nothing is
+   * applied. What the files changed is not: a correction always wins over them.
+   */
+  update(
+    id: string,
+    { baseVersion, fields, useFile }: z.output<typeof EbookPatch>,
+    sessionId: string | null,
+  ): EbookDTO {
     this.db.transaction(() => {
       const b = this.row(id);
       const cover = fields.coverAssetId;
       if (cover && !this.assets.get(cover)) throw badRequest('errors.coverNotFound');
-      const corrected = { ...b, ...fields };
       const changed = (Object.keys(fields) as (keyof typeof fields)[]).filter(
-        (k) => fields[k] !== undefined && JSON.stringify(b[k]) !== JSON.stringify(fields[k]),
+        (k) => fields[k] !== undefined && !equal(b[k], fields[k]),
       );
-      const ownerFields = [...new Set([...b.ownerFields, ...changed])]
-        .filter((k) => !useFile.includes(k))
-        .sort();
-      const next = { ...corrected, ownerFields };
-      const files = this.filesOf(id);
-      this.write(b, { ...next, ...(files.length ? fromFiles(next, files) : sorted(next)) });
+      if (baseVersion !== undefined) {
+        if (baseVersion > b.version) throw badRequest('errors.baseVersionAhead');
+        const touched = this.correctedSince(id, baseVersion, sessionId);
+        const conflicts = changed.filter((k) => touched.has(k));
+        if (conflicts.length)
+          throw new ConflictError('ebook', {
+            currentVersion: b.version,
+            conflicts: conflicts.map((field) => ({ field, current: b[field], yours: fields[field] })),
+          });
+      }
+      const corrections = changed.filter((k): k is EbookField => !MARKS.has(k));
+      this.correct(b, fields, corrections, useFile, sessionId);
     });
     return this.get(id);
+  }
+
+  /** Writes the owner's words over what the files say. False if nothing changes. */
+  private correct(
+    b: EbookRow,
+    fields: Partial<EbookFields & EbookMarks>,
+    corrections: EbookField[],
+    useFile: EbookField[],
+    sessionId: string | null,
+  ): boolean {
+    const ownerFields = [...new Set([...b.ownerFields, ...corrections])]
+      .filter((k) => !useFile.includes(k))
+      .sort();
+    const next = { ...b, ...fields, ownerFields };
+    const files = this.filesOf(b.id);
+    const after = files.length ? fromFiles(next, files) : sorted(next);
+    return this.write(b, { ...fields, ownerFields, ...after }, sessionId);
+  }
+
+  /**
+   * Brings back a book of an export. If the list was made again it has another id: its Drive files tell it,
+   * and it gets the corrections and marks it does not have. `taken`: the books of this import so far. Call it
+   * inside a transaction.
+   */
+  restore(
+    v: z.output<typeof ExportEbook>,
+    sessionId: string | null,
+    taken: Set<string>,
+  ): 'created' | 'updated' | 'duplicate' {
+    const byId = this.db.select().from(ebooks).where(eq(ebooks.id, v.id)).get();
+    if (byId && !byId.deletedAt) {
+      taken.add(byId.id);
+      return 'duplicate';
+    }
+    const { corrections, files, ...book } = v;
+    const corrected = Object.keys(corrections) as EbookField[];
+
+    const there = this.bookWith(files, taken);
+    if (there) {
+      taken.add(there.id);
+      const own = corrected.filter((k) => !there.ownerFields.includes(k));
+      const fields = {
+        ...Object.fromEntries(own.map((k) => [k, corrections[k]])),
+        ...(v.favorite && { favorite: true }),
+        ...(v.hidden && { hidden: true }),
+        ...(!there.notes && { notes: v.notes }),
+      };
+      return this.correct(there, fields, own, [], sessionId) ? 'updated' : 'duplicate';
+    }
+
+    // The id of a deleted book is not used again.
+    const id = byId ? uuidv7() : v.id;
+    taken.add(id);
+    const rows = files.map((f): FileRow => {
+      const { format, kind } = formatOf(f.name)!;
+      return { ...f, format, kind, ebookId: id, absentSince: null, goneAt: null };
+    });
+    const said = { ...describe(rows), ...corrections, ownerFields: corrected.sort() };
+    const row = { ...book, ...sorted(said), id, version: 1, deletedAt: null, missingSince: null };
+    const full: EbookRow = { ...row, formats: formatsOf(rows), folderPath: shownFolder(rows) };
+    this.db.insert(ebooks).values(full).run();
+    for (const r of rows) this.db.insert(ebookFiles).values(r).run();
+    recordChange(this.db, 'ebook', id, 'create', 1, full, this.now().toISOString(), sessionId);
+    return 'created';
+  }
+
+  /**
+   * The book that has one of these files, by its id in Drive or by its content. The folder may have the same
+   * content twice, as two books: a book already taken is not found by its content.
+   */
+  private bookWith(files: { id: string; md5: string | null }[], taken: Set<string>): EbookRow | undefined {
+    const md5 = files.flatMap((f) => f.md5 ?? []);
+    const ids = files.map((f) => f.id);
+    const content = and(inArray(ebookFiles.md5, md5), notInArray(ebooks.id, [...taken]));
+    for (const same of [inArray(ebookFiles.id, ids), content]) {
+      const found = this.db
+        .select({ book: ebooks })
+        .from(ebookFiles)
+        .innerJoin(ebooks, eq(ebookFiles.ebookId, ebooks.id))
+        .where(and(same, isNull(ebooks.deletedAt)))
+        .get();
+      if (found) return found.book;
+    }
+    return undefined;
+  }
+
+  /** Fields the owner changed from another session after a version of the book. */
+  private correctedSince(id: string, version: number, sessionId: string | null): Set<string> {
+    const rows = this.db
+      .select({ fields: changeLog.fields })
+      .from(changeLog)
+      .where(
+        and(
+          eq(changeLog.entity, 'ebook'),
+          eq(changeLog.entityId, id),
+          gt(changeLog.version, version),
+          isNotNull(changeLog.sessionId),
+          sessionId ? ne(changeLog.sessionId, sessionId) : undefined,
+        ),
+      )
+      .all();
+    return new Set(rows.flatMap((r) => Object.keys(r.fields)));
   }
 
   // ---------- The list ----------
 
   private visible(): EbookRow[] {
-    return this.db
-      .select()
-      .from(ebooks)
-      .where(isNull(ebooks.deletedAt))
-      .all()
-      .filter((b) => !b.missingSince);
+    return visibleEbooks(this.db);
   }
 
   /** Filtered in memory: a personal list is a few thousand short rows. */
   list(q: z.output<typeof EbookQuery>): EbookPage {
     const terms = fold(q.q).match(/[\p{L}\p{N}]+/gu) ?? [];
     const author = q.author && fold(q.author);
+    const paper = paperIndex(paperBooks(this.db));
     const items = this.visible().filter((b) => {
+      if (b.hidden !== q.hidden) return false;
+      if (q.favorite !== undefined && b.favorite !== q.favorite) return false;
       if (q.kind && !b.formats.some((f) => f.kind === q.kind)) return false;
       if (author && !b.authors.some((a) => fold(a) === author)) return false;
+      if (q.work && !paper(b).includes(q.work)) return false;
       const words = terms.length
         ? (fold([b.title, b.subtitle, b.series, ...b.authors].join(' ')).match(/[\p{L}\p{N}]+/gu) ?? [])
         : [];
@@ -570,7 +705,8 @@ export class EbooksService {
         cmp(a.sortTitle, b.sortTitle) ||
         cmp(a.id, b.id),
     );
-    return { items: items.slice(q.offset, q.offset + q.limit).map(toDTO), total: items.length };
+    const page = items.slice(q.offset, q.offset + q.limit);
+    return { items: page.map((b) => toDTO(b, paper(b))), total: items.length };
   }
 
   private row(id: string): EbookRow {
@@ -580,11 +716,13 @@ export class EbooksService {
   }
 
   get(id: string): EbookDTO {
-    return toDTO(this.row(id));
+    const b = this.row(id);
+    return toDTO(b, paperIndex(paperBooks(this.db))(b));
   }
 
-  facets(): EbookFacets {
-    const books = this.visible();
+  facets(hidden = false): EbookFacets {
+    const all = this.visible();
+    const books = all.filter((b) => b.hidden === hidden);
     const authors = new Map<string, { name: string; count: number }>();
     for (const name of books.flatMap((b) => b.authors)) {
       const a = authors.get(fold(name));
@@ -592,16 +730,30 @@ export class EbooksService {
       else authors.set(fold(name), { name, count: 1 });
     }
     return {
-      kinds: EBOOK_KINDS.map((kind) => ({
-        kind,
-        count: books.filter((b) => b.formats.some((f) => f.kind === kind)).length,
-      })).filter((k) => k.count),
+      kinds: countKinds(books),
       authors: [...authors.values()].sort((a, b) =>
         authorSortKey([a.name]) < authorSortKey([b.name]) ? -1 : 1,
       ),
+      favorites: books.filter((b) => b.favorite).length,
+      hidden: all.filter((b) => b.hidden).length,
     };
   }
 }
+
+/** The books that are in the folder, the hidden ones too. */
+export const visibleEbooks = (db: Db): EbookRow[] =>
+  db
+    .select()
+    .from(ebooks)
+    .where(and(isNull(ebooks.deletedAt), isNull(ebooks.missingSince)))
+    .all();
+
+/** The kinds there are, with how many books have each. */
+export const countKinds = (books: Pick<EbookRow, 'formats'>[]) =>
+  EBOOK_KINDS.map((kind) => ({
+    kind,
+    count: books.filter((b) => b.formats.some((f) => f.kind === kind)).length,
+  })).filter((k) => k.count);
 
 /** Without the opening "¿", "«"… that would sort before the letters. */
 const sortTitle = (title: string) => fold(title).replace(/^[^\p{L}\p{N}]+/u, '') || fold(title);
@@ -617,9 +769,11 @@ const sorted = <T extends Pick<EbookFields, 'title' | 'authors'>>(b: T) => ({
 function fromFiles(b: EbookRow, files: FileRow[]) {
   const data = describe(files);
   const own = Object.fromEntries(b.ownerFields.map((k) => [k, b[k]])) as Partial<EbookFields>;
-  const shown = [...files].sort((x, y) => (x.absentSince ? 1 : 0) - (y.absentSince ? 1 : 0))[0]!;
-  return { ...sorted({ ...data, ...own }), formats: formatsOf(files), folderPath: shown.folderPath };
+  return { ...sorted({ ...data, ...own }), formats: formatsOf(files), folderPath: shownFolder(files) };
 }
+
+const shownFolder = (files: FileRow[]) =>
+  [...files].sort((x, y) => (x.absentSince ? 1 : 0) - (y.absentSince ? 1 : 0))[0]!.folderPath;
 
 /** Same content: what was read from one is true for the other. */
 const sameContent = (a: RemoteFile | FileRow, b: RemoteFile | FileRow) =>
@@ -632,7 +786,7 @@ function readBefore(f: Found, before: FileRow | undefined): ReadResult {
   return { data, coverAssetId, readState: before && sameContent(before, f) ? before.readState : 'pending' };
 }
 
-const toDTO = (b: EbookRow): EbookDTO => ({
+const toDTO = (b: EbookRow, paper: string[]): EbookDTO => ({
   id: b.id,
   title: b.title,
   subtitle: b.subtitle,
@@ -645,9 +799,13 @@ const toDTO = (b: EbookRow): EbookDTO => ({
   isbn13: b.isbn13,
   coverAssetId: b.coverAssetId,
   ownerFields: b.ownerFields,
+  favorite: b.favorite,
+  hidden: b.hidden,
+  notes: b.notes,
   formats: b.formats,
   folderPath: b.folderPath,
   addedAt: b.addedAt,
+  paper: paper[0] ?? null,
 });
 
 function formatsOf(files: FileRow[]): EbookFormat[] {
@@ -657,6 +815,8 @@ function formatsOf(files: FileRow[]): EbookFormat[] {
       (a, b) => EBOOK_KINDS.indexOf(a.kind) - EBOOK_KINDS.indexOf(b.kind) || (a.format < b.format ? -1 : 1),
     );
 }
+
+const equal = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** Same values, whatever the order of the keys. */
 function same<T extends object>(a: T | undefined, b: T): boolean {

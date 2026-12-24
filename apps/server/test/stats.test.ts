@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { uuidv7 } from '@openlibrary/contracts';
+import { ebooks } from '../src/db/schema.js';
 import { makeApp, PASSWORD, webClient } from './helpers.js';
 
 const FIXTURES = fileURLToPath(new URL('../../../packages/contracts/fixtures/', import.meta.url));
@@ -104,6 +105,31 @@ async function library() {
   await c.post('/wishlist', { title: 'San Manuel Bueno, mártir' });
   const unwanted = (await c.post('/wishlist', { title: 'Niebla' })).body;
   await c.del(`/wishlist/${unwanted.id}`);
+
+  // Ebooks: Niebla in two formats (also on paper), a PDF, the book given away, one hidden and one gone from Drive.
+  const at = '2025-03-01T00:00:00.000Z';
+  const file = { size: 1000, files: 1, link: null };
+  const epub = { format: 'epub', kind: 'ebook' as const, ...file };
+  const ebook = (
+    title: string,
+    author: string,
+    extra: Partial<typeof ebooks.$inferInsert> = {},
+  ): typeof ebooks.$inferInsert => ({
+    ...{ id: uuidv7(), version: 1, createdAt: at, updatedAt: at, addedAt: at, folderPath: '' },
+    ...{ title, sortTitle: title.toLowerCase(), authors: [author], sortAuthor: author.toLowerCase() },
+    formats: [epub],
+    ...extra,
+  });
+  ctx.db
+    .insert(ebooks)
+    .values([
+      ebook('Niebla', 'Unamuno', { formats: [epub, { format: 'm4b', kind: 'audiobook', ...file }] }),
+      ebook('La tía Tula', 'Unamuno', { formats: [{ format: 'pdf', kind: 'pdf', ...file }] }),
+      ebook('Regalado', 'Anónimo'),
+      ebook('Dune', 'Frank Herbert', { hidden: true }),
+      ebook('Abel Sánchez', 'Unamuno', { missingSince: at }),
+    ])
+    .run();
   return { ...ctx, c };
 }
 
@@ -171,6 +197,15 @@ describe('statistics', () => {
         `SELECT coalesce(language, '') AS key, count(*) AS count FROM (${editionsIn}) GROUP BY key ORDER BY count DESC, key`,
       ),
     );
+    const shown = 'SELECT * FROM ebooks WHERE deleted_at IS NULL AND missing_since IS NULL AND hidden = 0';
+    expect(stats.digital).toMatchObject({
+      books: one(`SELECT count(*) FROM (${shown})`),
+      kinds: expect.arrayContaining(
+        all(
+          `SELECT f.value ->> 'kind' AS kind, count(DISTINCT e.id) AS count FROM (${shown}) e, json_each(e.formats) f GROUP BY 1`,
+        ),
+      ),
+    });
     expect(stats.wishlistOpen).toBe(
       one("SELECT count(*) FROM wishlist_items WHERE deleted_at IS NULL AND status = 'open'"),
     );
@@ -206,6 +241,16 @@ describe('statistics', () => {
     ]);
     expect(s.authors[0]).toEqual({ key: 'Unamuno', count: 2 });
     expect(s.wishlistOpen).toBe(1);
+    // Neither the hidden ebook nor the one gone from Drive count, and the book given away is not on paper.
+    expect(s.digital).toEqual({
+      books: 3,
+      kinds: [
+        { kind: 'ebook', count: 2 },
+        { kind: 'pdf', count: 1 },
+        { kind: 'audiobook', count: 1 },
+      ],
+      alsoPaper: 1,
+    });
   });
 
   it('exports this library as a snapshot plus its statistics, for the Android parity test', async () => {

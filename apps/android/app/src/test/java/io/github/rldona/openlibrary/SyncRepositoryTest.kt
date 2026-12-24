@@ -193,6 +193,37 @@ class SyncRepositoryTest {
     }
 
     @Test
+    fun ebooksArriveChangeAndLeaveWithTheSyncAndKeepTheirCovers() = runBlocking {
+        val two = listOf(ebook("b1", "Abel Sánchez", listOf("Miguel de Unamuno"), cover = COVER), ebook("b2", "Trafalgar"))
+        server.enqueue(json(snapshot.copy(editions = snapshot.editions.map { it.copy(coverAssetId = null) }, ebooks = two)))
+        server.enqueue(image())
+        assertEquals(SyncStatus.Idle, repo.sync())
+        assertEquals(setOf("b1", "b2"), db.ebooks().all().first().map { it.id }.toSet())
+        assertEquals("epub", db.ebooks().byId("b1")!!.formats.single().format)
+        // Only the ebook has this cover: it is downloaded and not swept away.
+        assertTrue(covers.has(COVER))
+
+        val change = page(12, false, deleted = listOf(SyncTombstone("ebook", "b2", 2, T)))
+        server.enqueue(json(change.copy(ebooks = listOf(ebook("b1", "Abel Sánchez", cover = COVER, version = 2, ownerFields = listOf("authors"))))))
+        assertEquals(SyncStatus.Idle, repo.sync())
+        val left = db.ebooks().all().first().single()
+        assertEquals(2, left.version)
+        assertEquals(listOf("authors"), left.ownerFields)
+        assertTrue(covers.has(COVER))
+
+        repo.clearLocal()
+        assertTrue(db.ebooks().all().first().isEmpty())
+    }
+
+    @Test
+    fun aServerWithoutEbooksStillSyncs() = runBlocking {
+        // Defaults are not written, so this is exactly what an older server answers.
+        assertFalse("ebooks" in ApiJson.encodeToString(SyncSnapshot.serializer(), snapshot))
+        firstSync()
+        assertTrue(db.ebooks().all().first().isEmpty())
+    }
+
+    @Test
     fun clearLocalForgetsEverything() = runBlocking {
         firstSync()
         repo.clearLocal()

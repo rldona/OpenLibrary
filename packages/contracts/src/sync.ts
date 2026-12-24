@@ -32,8 +32,18 @@ import {
   type ReadingStatus,
   type RetireReason,
 } from './catalog.js';
+import { EbookOpPatch, type EbookDTO } from './ebooks.js';
 
-export const SYNC_ENTITIES = ['work', 'edition', 'copy', 'location', 'reading', 'wish', 'quote'] as const;
+export const SYNC_ENTITIES = [
+  'work',
+  'edition',
+  'copy',
+  'location',
+  'reading',
+  'wish',
+  'quote',
+  'ebook',
+] as const;
 export type SyncEntity = (typeof SYNC_ENTITIES)[number];
 
 type SyncMeta = { id: string; version: number; createdAt: string; updatedAt: string };
@@ -116,6 +126,10 @@ export type SyncQuote = SyncMeta & {
   note: string;
 };
 
+/** Books come and go with the files in Drive: a device only corrects them. */
+/** Without `paper`: each device looks for the book on paper in its own copy of the library. */
+export type SyncEbook = SyncMeta & Omit<EbookDTO, 'paper'>;
+
 export type SyncTombstone = { entity: SyncEntity; id: string; version: number; deletedAt: string };
 
 /** Entities grouped by type: simple to consume from Kotlin (no polymorphic records). */
@@ -127,6 +141,7 @@ export type SyncRecords = {
   readings: SyncReading[];
   wishes: SyncWish[];
   quotes: SyncQuote[];
+  ebooks: SyncEbook[];
 };
 
 export type SyncSnapshot = SyncRecords & {
@@ -189,6 +204,7 @@ export const SyncOp = z.discriminatedUnion('type', [
   update('reading.update', ReadingPatch),
   update('wish.update', WishPatch),
   update('quote.update', QuotePatch),
+  update('ebook.update', EbookOpPatch),
 ]);
 export type SyncOp = z.input<typeof SyncOp>;
 

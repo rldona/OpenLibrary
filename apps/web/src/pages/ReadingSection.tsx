@@ -8,11 +8,11 @@ import type {
   WorkReadingStatus,
 } from '@openlibrary/contracts/client';
 import { api, errorText } from '../api';
+import { Notes } from '../components/notes';
 import { Rating } from '../components/rating';
 import { Segmented } from '../components/segmented';
 import { useToast } from '../components/snackbar';
-import { BusyLabel, Spinner } from '../components/states';
-import { Icon } from '../components/ui';
+import { Spinner } from '../components/states';
 import { fmtDate } from '../lib/format';
 import { keys, useInvalidate } from '../lib/queries';
 import {
@@ -196,37 +196,8 @@ function SessionEditor({
 }) {
   const { t } = useI18n();
   const id = useId();
-  const [editing, setEditing] = useState(false);
-  const [notes, setNotes] = useState(r.notes);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  // Leaving the notes editor puts the focus back on "Edit notes", where it started.
-  const editButton = useRef<HTMLButtonElement>(null);
-  const wasEditing = useRef(false);
-  useEffect(() => {
-    if (wasEditing.current && !editing) editButton.current?.focus();
-    wasEditing.current = editing;
-  }, [editing]);
-  // "Saved" is said once and fades after a while.
-  useEffect(() => {
-    if (!saved) return;
-    const timer = window.setTimeout(() => setSaved(false), 4000);
-    return () => clearTimeout(timer);
-  }, [saved]);
   // Only what changed is sent, so another device's edits to other fields are merged.
   const set = (fields: Partial<ReadingFields>) => void onPatch(fields);
-
-  async function saveNotes() {
-    const text = notes.trim();
-    if (text === r.notes) return setEditing(false);
-    setSaving(true);
-    const ok = await onPatch({ notes: text });
-    setSaving(false);
-    if (ok) {
-      setEditing(false);
-      setSaved(true);
-    }
-  }
 
   return (
     <div className="copy">
@@ -263,67 +234,12 @@ function SessionEditor({
         </span>
         <Rating label={t('reading.rating')} value={r.rating} onChange={(rating) => set({ rating })} />
       </div>
-      <div className="reading-notes">
-        <span className="kv-label" id={`${id}-notes`}>
-          {t('reading.notes')}
-        </span>
-        {editing ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void saveNotes();
-            }}
-          >
-            <textarea
-              rows={3}
-              aria-labelledby={`${id}-notes`}
-              value={notes}
-              autoFocus
-              onChange={(e) => setNotes(e.target.value)}
-            />
-            <div className="actions">
-              <button className="btn sm primary" disabled={saving}>
-                <BusyLabel busy={saving} busyText={t('common.saving')}>
-                  {t('common.save')}
-                </BusyLabel>
-              </button>
-              <button
-                type="button"
-                className="btn sm ghost"
-                onClick={() => {
-                  setNotes(r.notes);
-                  setEditing(false);
-                }}
-              >
-                {t('common.cancel')}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="notes-view">
-            <p className={r.notes ? 'note' : 'muted small'}>{r.notes || t('reading.noNotes')}</p>
-            <button
-              ref={editButton}
-              type="button"
-              className="btn sm"
-              onClick={() => {
-                setNotes(r.notes);
-                setSaved(false);
-                setEditing(true);
-              }}
-            >
-              <Icon name="edit" size={15} /> {t('reading.editNotes')}
-            </button>
-          </div>
-        )}
-        <span role="status" className="ok small">
-          {saved && (
-            <>
-              <Icon name="check" size={14} /> {t('reading.notesSaved')}
-            </>
-          )}
-        </span>
-      </div>
+      <Notes
+        label={t('reading.notes')}
+        empty={t('reading.noNotes')}
+        value={r.notes}
+        onSave={(notes) => onPatch({ notes })}
+      />
     </div>
   );
 }

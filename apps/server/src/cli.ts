@@ -5,7 +5,7 @@
  *   check                   checks database integrity
  *   after-restore           after restoring a backup: verifies it and bumps the epoch (clients resync)
  *   status                  state summary
- *   demo-data [en|es]       loads sample locations and books (only on an empty library)
+ *   demo-data [en|es]       loads sample locations, books and ebooks (only on an empty library)
  *   passkeys-reset          removes every passkey and recovery code: password-only sign-in again
  *   drive-fetch [file]      downloads a Google Drive backup (the newest by default) to DATA_DIR/restore.db
  *                           and the covers missing here; swapping it in is a separate step (runbook)
@@ -26,6 +26,7 @@ import { dropPrivileges } from './privileges.js';
 import { integrityOf, snapshot } from './backup.js';
 import { DriveBackupService } from './drive/service.js';
 import { DriveError } from './drive/client.js';
+import { EbooksService } from './ebooks/service.js';
 import { AssetService } from './assets/service.js';
 import { retranslateSubjects } from './lookup/retranslate.js';
 
@@ -141,8 +142,12 @@ async function main(): Promise<number> {
     case 'demo-data': {
       const lang = pickLang(args[0] ?? 'en');
       try {
-        const r = loadDemo(new CatalogService(db), lang);
-        console.log(`Sample data loaded (${lang}): ${r.locations} locations and ${r.books} books.`);
+        const ebooks = new EbooksService(db, new AssetService(db, config.assetsDir), null);
+        // All or nothing: half a library could not be loaded again.
+        const r = db.$client.transaction(() => loadDemo(new CatalogService(db), ebooks, lang))();
+        console.log(
+          `Sample data loaded (${lang}): ${r.locations} locations, ${r.books} books and ${r.ebooks} ebooks.`,
+        );
         return 0;
       } catch (e) {
         console.error((e as Error).message);

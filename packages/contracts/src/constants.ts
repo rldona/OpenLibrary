@@ -47,6 +47,7 @@ export const IMPORT_ENTITIES = [
   'readings',
   'quotes',
   'wishes',
+  'ebooks',
   'assets',
 ] as const;
 /** A backup older than this is reported as stale (design §9). */

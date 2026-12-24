@@ -1,0 +1,50 @@
+{
+  "candidates": [
+    {
+      "url": "https://covers.openlibrary.org/b/id/1-L.jpg",
+      "previewUrl": "https://covers.openlibrary.org/b/id/1-M.jpg",
+      "source": "Open Library",
+      "title": "La ridícula idea de no volver a verte",
+      "publisher": "Seix Barral",
+      "publishedYear": 2013,
+      "language": null,
+      "isbn13": "9788432221477",
+      "ebook": false
+    },
+    {
+      "url": "https://books.google.com/books/content?id=x&printsec=frontcover&img=1&zoom=1&fife=w800-h1200",
+      "previewUrl": "https://books.google.com/books/content?id=x&printsec=frontcover&img=1&zoom=1&fife=w240-h360",
+      "source": "Google Books",
+      "title": "Existe la suerte",
+      "publisher": "Paidós",
+      "publishedYear": 2013,
+      "language": "es",
+      "isbn13": "9788432221477",
+      "ebook": false
+    },
+    {
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Publication/x.jpg/1200x1200bb.jpg",
+      "previewUrl": "https://is1-ssl.mzstatic.com/image/thumb/Publication/x.jpg/400x400bb.jpg",
+      "source": "Apple Books",
+      "title": "Existe la suerte",
+      "publisher": null,
+      "publishedYear": 2015,
+      "language": null,
+      "isbn13": null,
+      "ebook": true
+    },
+    {
+      "url": "https://covers.openlibrary.org/b/id/12344622-L.jpg",
+      "previewUrl": "https://covers.openlibrary.org/b/id/12344622-M.jpg",
+      "source": "Open Library",
+      "title": "Existe la suerte",
+      "publisher": null,
+      "publishedYear": null,
+      "language": null,
+      "isbn13": null,
+      "ebook": false
+    }
+  ],
+  "sources": ["Apple Books", "Open Library", "Google Books"],
+  "errors": ["Google Books: HTTP 404"]
+}

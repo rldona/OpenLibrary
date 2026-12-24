@@ -2,8 +2,19 @@
  * Sample data to try the app (only on an empty library). The ISBNs are made up.
  * Book data is real-world (titles, authors); location names follow the given language.
  */
-import { BookCreate, LocationCreate, withCheckDigit, type Lang } from '@openlibrary/contracts';
+import type { z } from 'zod';
+import {
+  BookCreate,
+  ExportEbook,
+  LocationCreate,
+  uuidv7,
+  withCheckDigit,
+  type EbookFields,
+  type Lang,
+} from '@openlibrary/contracts';
 import type { CatalogService } from './catalog/service.js';
+import type { EbooksService } from './ebooks/service.js';
+import { tr } from './i18n.js';
 
 type Loc = [
   key: string,
@@ -203,12 +214,160 @@ const BOOKS: Demo[] = [
   },
 ];
 
-export function loadDemo(catalog: CatalogService, lang: Lang = 'en'): { locations: number; books: number } {
+type Text = string | { en: string; es: string };
+type DemoEbook = {
+  /** File name without its extension: title and authors come from it, as with real files. */
+  name: Text;
+  /** Extension and size in KB of each file. */
+  files: Record<string, number>;
+  folder?: Text;
+  added: string;
+  l?: string;
+  pub?: string;
+  y?: number;
+  series?: [name: string, index: number];
+  favorite?: boolean;
+  hidden?: boolean;
+  notes?: Text;
+  corrections?: Partial<Pick<z.output<typeof EbookFields>, 'title' | 'authors' | 'language'>>;
+};
+const EBOOKS: DemoEbook[] = [
+  // These two are also on paper.
+  {
+    name: 'Frank Herbert - Dune',
+    files: { epub: 1840 },
+    added: '2026-10-05',
+    l: 'es',
+    pub: 'Debolsillo',
+    y: 2019,
+  },
+  {
+    name: 'Leopoldo Alas «Clarín» - La Regenta',
+    files: { epub: 1320, pdf: 5210 },
+    added: '2025-01-15',
+    l: 'es',
+  },
+  {
+    name: 'Mary Shelley - Frankenstein',
+    files: { epub: 640, m4b: 238_000 },
+    added: '2026-09-20',
+    l: 'en',
+    favorite: true,
+    notes: {
+      en: 'Reading it and listening to it, one chapter each.',
+      es: 'Un capítulo leído y otro escuchado.',
+    },
+  },
+  { name: 'Jane Austen - Pride and Prejudice', files: { epub: 710 }, added: '2025-04-02', l: 'en' },
+  { name: 'Benito Pérez Galdós - Fortunata y Jacinta', files: { epub: 1650 }, added: '2025-11-08', l: 'es' },
+  {
+    name: 'Isaac Asimov - Fundación',
+    files: { epub: 890 },
+    added: '2026-02-11',
+    l: 'es',
+    series: ['Fundación', 1],
+    favorite: true,
+  },
+  {
+    name: 'Isaac Asimov - Fundación e Imperio',
+    files: { epub: 905 },
+    added: '2026-02-11',
+    l: 'es',
+    series: ['Fundación', 2],
+  },
+  {
+    name: 'H. G. Wells - The Time Machine',
+    files: { mp3: 96_400 },
+    folder: { en: 'Audiobooks', es: 'Audiolibros' },
+    added: '2025-08-19',
+  },
+  {
+    name: 'Winsor McCay - Little Nemo in Slumberland',
+    files: { cbz: 74_300 },
+    folder: { en: 'Comics', es: 'Cómics' },
+    added: '2025-12-27',
+  },
+  {
+    name: 'Scott Chacon, Ben Straub - Pro Git',
+    files: { pdf: 18_900 },
+    added: '2026-06-03',
+    l: 'en',
+    pub: 'Apress',
+    y: 2014,
+  },
+  // A file with a poor name, corrected by hand.
+  {
+    name: 'poe_v2_final',
+    files: { epub: 480 },
+    added: '2026-03-30',
+    corrections: { title: 'Cuentos', authors: ['Edgar Allan Poe'], language: 'es' },
+  },
+  {
+    name: { en: 'Washing machine manual', es: 'Manual de la lavadora' },
+    files: { pdf: 3100 },
+    added: '2024-11-22',
+    hidden: true,
+  },
+];
+
+/** As if they came from an export: their files are not in any Drive, so they have no link. */
+function loadEbooks(ebooks: EbooksService, lang: Lang) {
+  const say = (t: Text = '') => (typeof t === 'string' ? t : t[lang]);
+  const taken = new Set<string>();
+  for (const b of EBOOKS) {
+    const at = `${b.added}T18:00:00.000Z`;
+    const data = {
+      title: null,
+      subtitle: null,
+      authors: [],
+      series: b.series?.[0] ?? null,
+      seriesIndex: b.series?.[1] ?? null,
+      language: b.l ?? null,
+      publisher: b.pub ?? null,
+      publishedYear: b.y ?? null,
+      isbn13: null,
+    };
+    const files = Object.entries(b.files).map(([format, kb]) => ({
+      id: `demo-${uuidv7()}`,
+      folderId: `demo-${say(b.folder)}`,
+      folderPath: say(b.folder),
+      name: `${say(b.name)}.${format}`,
+      size: kb * 1024,
+      createdTime: at,
+      modifiedTime: at,
+      readState: 'done',
+      data,
+    }));
+    const book = {
+      id: uuidv7(),
+      createdAt: at,
+      updatedAt: at,
+      addedAt: at,
+      favorite: b.favorite ?? false,
+      hidden: b.hidden ?? false,
+      notes: say(b.notes),
+      corrections: b.corrections ?? {},
+      files,
+    };
+    ebooks.restore(ExportEbook.parse(book), null, taken);
+  }
+}
+
+export function loadDemo(
+  catalog: CatalogService,
+  ebooks: EbooksService,
+  lang: Lang = 'en',
+): { locations: number; books: number; ebooks: number } {
   if (
     catalog.library({ sort: 'title', limit: 1, offset: 0 }).total > 0 ||
     catalog.locationTree().items.length > 0
   ) {
     throw new Error('The library is not empty: sample data can only be loaded into a new library.');
+  }
+  // Never among the owner's own ebooks.
+  const { folder, total } = ebooks.source(tr('en'));
+  if (folder || total > 0) {
+    throw new Error('There are ebooks already: sample data can only be loaded into a new library.');
   }
   const ids = new Map<string, string>();
   for (const [key, name, parent, kind] of LOCATIONS) {
@@ -250,5 +409,6 @@ export function loadDemo(catalog: CatalogService, lang: Lang = 'en'): { location
       });
     }
   }
-  return { locations: LOCATIONS.length, books: BOOKS.length };
+  loadEbooks(ebooks, lang);
+  return { locations: LOCATIONS.length, books: BOOKS.length, ebooks: EBOOKS.length };
 }
