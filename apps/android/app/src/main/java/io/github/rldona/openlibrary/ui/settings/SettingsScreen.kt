@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tag
@@ -135,7 +136,7 @@ class SettingsViewModel(private val c: AppContainer, private val onDisconnected:
 }
 
 @Composable
-fun SettingsScreen(vm: SettingsViewModel, now: Long, context: android.content.Context, onReview: () -> Unit) {
+fun SettingsScreen(vm: SettingsViewModel, now: Long, context: android.content.Context, onCovers: () -> Unit, onReview: () -> Unit) {
     val session by vm.session.collectAsStateWithLifecycle(null)
     val state by vm.syncState.collectAsStateWithLifecycle(null)
     val editions by vm.editions.collectAsStateWithLifecycle(0)
@@ -173,6 +174,15 @@ fun SettingsScreen(vm: SettingsViewModel, now: Long, context: android.content.Co
                     supportingContent = { Text(stringResource(R.string.sync_resyncHint)) },
                 ) { Text(stringResource(R.string.sync_resync)) }
             }
+            SectionHeader(stringResource(R.string.nav_library))
+            SegmentedListItem(
+                onClick = onCovers,
+                shapes = ListItemDefaults.segmentedShapes(0, 1),
+                leadingContent = { Icon(Icons.Default.ImageSearch, contentDescription = null) },
+                supportingContent = { Text(stringResource(R.string.covers_subtitle)) },
+                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                modifier = Modifier.testTag("covers"),
+            ) { Text(stringResource(R.string.nav_covers)) }
             SectionHeader(stringResource(R.string.settings_appearance))
             val theme by vm.theme.collectAsStateWithLifecycle("system")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {

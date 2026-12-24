@@ -214,6 +214,7 @@
     <string name="data_duplicates">Ya estaban</string>
     <string name="data_entity_assets">Portadas</string>
     <string name="data_entity_copies">Ejemplares</string>
+    <string name="data_entity_ebooks">Ebooks</string>
     <string name="data_entity_editions">Ediciones</string>
     <string name="data_entity_locations">Ubicaciones</string>
     <string name="data_entity_quotes">Citas</string>
@@ -222,9 +223,9 @@
     <string name="data_entity_works">Obras</string>
     <string name="data_export">Exportar</string>
     <string name="data_exportCsv">Hoja de cálculo (CSV)</string>
-    <string name="data_exportCsvHint">El CSV tiene una fila por ejemplar, para hojas de cálculo. No guarda las citas, la lista de deseos ni todo el historial de lectura.</string>
+    <string name="data_exportCsvHint">El CSV tiene una fila por ejemplar, para hojas de cálculo. No guarda las citas, la lista de deseos, los ebooks ni todo el historial de lectura.</string>
     <string name="data_exportFull">Exportación completa (zip)</string>
-    <string name="data_exportHint">La exportación completa es un zip con todos los libros, ejemplares, ubicaciones, lecturas, citas, deseos y portadas. Puedes importarla aquí o en una instalación nueva.</string>
+    <string name="data_exportHint">La exportación completa es un zip con todos los libros, ejemplares, ubicaciones, lecturas, citas, deseos, ebooks y portadas. De los ebooks guarda la lista y lo que has escrito tú, no los archivos. Puedes importarla aquí o en una instalación nueva.</string>
     <string name="data_import">Importar</string>
     <string name="data_importDone">Hecho: {n} registros importados.</string>
     <string name="data_imported">{n} registros importados</string>
@@ -241,6 +242,7 @@
     <string name="data_record">{entity} n.º {n}</string>
     <string name="data_subtitle">Llévate tu biblioteca, trae otra y revisa las copias de seguridad.</string>
     <string name="data_tooLarge">El archivo pasa de {mb} MB.</string>
+    <string name="data_updated">Completados</string>
     <string name="detail_back">Volver</string>
     <string name="detail_complete">Completar</string>
     <string name="detail_copyN">Ejemplar {code}</string>
@@ -815,6 +817,7 @@
     <string name="stats_digital_other">{n} libros digitales</string>
     <string name="stats_editions">Ediciones</string>
     <string name="stats_fix_author">sin autor</string>
+    <string name="stats_fix_cover">sin portada</string>
     <string name="stats_fix_language">sin idioma</string>
     <string name="stats_fix_unplaced">sin colocar en una balda</string>
     <string name="stats_languages">Idiomas</string>

@@ -1,7 +1,9 @@
 package io.github.rldona.openlibrary.sync
 
+import android.graphics.BitmapFactory
 import androidx.compose.runtime.mutableIntStateOf
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Cover thumbnails kept as plain files (not an LRU cache) so the whole library stays browsable with the
@@ -23,6 +25,15 @@ class CoverStore(private val dir: File) {
 
     /** An empty file is what a power cut left of a cover saved by an older version: it is downloaded again. */
     private fun stored(id: String) = file(id).length() > 0
+
+    private val widths = ConcurrentHashMap<String, Int>()
+
+    /**
+     * Width in pixels of the picture on the phone, null if it is not here. Thumbnails are never enlarged, so
+     * under 400 px this is also the width of the original. Reads the file's header once: call it off the main thread.
+     */
+    fun width(id: String): Int? =
+        widths[id] ?: file(id).takeIf { stored(id) }?.let(::imageSize)?.first?.also { widths[id] = it }
 
     /** Full-size version for the zoomable viewer, downloaded on demand. */
     fun fullFile(id: String): File = File(dir, "$id.full.jpg")
@@ -54,4 +65,11 @@ class CoverStore(private val dir: File) {
     fun clear() {
         dir.deleteRecursively()
     }
+}
+
+/** Width and height in pixels, without decoding the picture; null if the file is not one. */
+fun imageSize(file: File): Pair<Int, Int>? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, bounds)
+    return (bounds.outWidth to bounds.outHeight).takeIf { it.first > 0 && it.second > 0 }
 }

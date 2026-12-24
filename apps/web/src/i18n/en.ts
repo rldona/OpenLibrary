@@ -540,11 +540,11 @@ export const en = {
   'data.drive.disconnected': 'Google Drive disconnected',
   'data.export': 'Export',
   'data.exportHint':
-    'The full export is a zip with every book, copy, location, reading, quote, wish and cover. You can import it here or into a new installation.',
+    'The full export is a zip with every book, copy, location, reading, quote, wish, ebook and cover. Of the ebooks it keeps the list and what you wrote, not the files. You can import it here or into a new installation.',
   'data.exportFull': 'Full export (zip)',
   'data.exportCsv': 'Spreadsheet (CSV)',
   'data.exportCsvHint':
-    'The CSV has one row per copy, for spreadsheets. It does not keep quotes, the wishlist or the full reading history.',
+    'The CSV has one row per copy, for spreadsheets. It does not keep quotes, the wishlist, the ebooks or the full reading history.',
   'data.import': 'Import',
   'data.importHint':
     'An OpenLibrary export (zip or JSON) or a CSV with the same columns as the CSV export (at least "title"). First you see what would be imported; nothing changes until you confirm.',
@@ -558,6 +558,7 @@ export const en = {
   'data.importDone': 'Done: {n} records imported.',
   'data.imported': '{n} records imported',
   'data.created': 'New',
+  'data.updated': 'Completed',
   'data.duplicates': 'Already there',
   'data.invalid': 'Invalid',
   'data.issues': '{n} notes',
@@ -574,6 +575,7 @@ export const en = {
   'data.entity.readings': 'Readings',
   'data.entity.quotes': 'Quotes',
   'data.entity.wishes': 'Wishes',
+  'data.entity.ebooks': 'Ebooks',
   'data.entity.assets': 'Covers',
   'a11y.skipToContent': 'Skip to content',
   'a11y.mainNav': 'Main menu',

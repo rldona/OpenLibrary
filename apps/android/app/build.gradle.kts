@@ -110,6 +110,8 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.coil.compose)
+    // Covers found on the Internet (candidates): without it Coil only loads the files on the phone.
+    implementation(libs.coil.network.okhttp)
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)

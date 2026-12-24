@@ -194,6 +194,27 @@ paths:
               schema: { $ref: '#/components/schemas/MetadataSearchResult' }
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
+  /lookup/covers:
+    get:
+      operationId: searchCovers
+      description: |
+        Covers found on the Internet for a book (its title, author, ISBN and language) or for what the user
+        typed (`q`, words or an ISBN, which wins). Nothing is stored: `POST /assets/fetch` stores the chosen
+        `url`. Providers that failed are listed in `errors` and partial results are still returned.
+      parameters:
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 } }
+        - { name: title, in: query, required: false, schema: { type: string, maxLength: 200 } }
+        - { name: author, in: query, required: false, schema: { type: string, maxLength: 200 } }
+        - { name: isbn, in: query, required: false, schema: { type: string, maxLength: 20 } }
+        - { name: language, in: query, required: false, schema: { type: string, maxLength: 8 } }
+      responses:
+        '200':
+          description: Covers, best match first (at most 40).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CoverSearchResult' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
   /assets:
     post:
       operationId: uploadAsset
@@ -216,7 +237,7 @@ paths:
   /assets/fetch:
     post:
       operationId: fetchAsset
-      description: Stores the cover proposed by a provider (`proposal.coverUrl`) on the server.
+      description: Stores a provider's cover (`proposal.coverUrl`, or `url` of a cover candidate) on the server.
       requestBody:
         required: true
         content:
@@ -825,6 +846,28 @@ components:
             title: { type: [string, 'null'] }
             author: { type: [string, 'null'] }
         candidates: { type: array, items: { $ref: '#/components/schemas/MetadataCandidate' } }
+        sources: { type: array, items: { type: string } }
+        errors: { type: array, items: { type: string } }
+    CoverCandidate:
+      type: object
+      additionalProperties: false
+      required: [url, previewUrl, source, title, publisher, publishedYear, language, isbn13, ebook]
+      properties:
+        url: { type: string, description: The large picture, for `POST /assets/fetch`. }
+        previewUrl: { type: string, description: The same picture, small, for lists. }
+        source: { type: string }
+        title: { type: string }
+        publisher: { type: [string, 'null'] }
+        publishedYear: { type: [integer, 'null'] }
+        language: { type: [string, 'null'] }
+        isbn13: { type: [string, 'null'] }
+        ebook: { type: boolean, description: 'The cover of an ebook, which may not be the printed one.' }
+    CoverSearchResult:
+      type: object
+      additionalProperties: false
+      required: [candidates, sources, errors]
+      properties:
+        candidates: { type: array, items: { $ref: '#/components/schemas/CoverCandidate' } }
         sources: { type: array, items: { type: string } }
         errors: { type: array, items: { type: string } }
     Asset:
