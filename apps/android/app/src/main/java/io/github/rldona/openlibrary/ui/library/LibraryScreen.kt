@@ -354,7 +354,7 @@ fun LibraryScreen(
     onReview: () -> Unit,
     /** "Place" on the not-placed notice: the books without a place, to give them one. */
     onPlace: () -> Unit = {},
-    /** The "Paper | Digital" switch, over the search bar; it hides with it. */
+    /** The "Paper | Digital" switch, under the search bar; it hides with it. */
     switch: (@Composable () -> Unit)? = null,
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -441,7 +441,6 @@ fun LibraryScreen(
                 label = "header",
             )
             Column(Modifier.background(header).statusBarsPadding()) {
-                switch?.let { AnimatedVisibility(!scrolled) { it() } }
                 AppBarWithSearch(
                     state = searchState,
                     inputField = inputField,
@@ -453,6 +452,7 @@ fun LibraryScreen(
                     windowInsets = WindowInsets(0),
                     scrollBehavior = searchScroll,
                 )
+                switch?.let { AnimatedVisibility(!scrolled) { it() } }
                 Filters(state, vm)
                 SyncBar(status, sync?.lastSyncAt, now, pending = pending, problems = problems, onReview = onReview, onlyProblems = true)
             }
