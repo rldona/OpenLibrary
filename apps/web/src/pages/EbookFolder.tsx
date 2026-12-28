@@ -167,6 +167,17 @@ export function EbookFolderDialog({ source, onClose }: { source: EbookSource; on
             </a>
           </p>
           <p className="muted">{t('ebooks.folderHint', { email: source.email ?? '' })}</p>
+          <h3>{t('ebooks.openReader.title')}</h3>
+          <p className="muted">
+            {source.openReader
+              ? t(
+                  source.openReader.covers === 1
+                    ? 'ebooks.openReader.count.one'
+                    : 'ebooks.openReader.count.other',
+                  { n: source.openReader.covers },
+                )
+              : t('ebooks.openReader.hint', { email: source.email ?? '' })}
+          </p>
           <div className="actions">
             <button className="btn" onClick={() => setStep('connect')}>
               {t('ebooks.changeFolder')}

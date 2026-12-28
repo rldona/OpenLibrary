@@ -98,7 +98,7 @@ export function Ebooks() {
   }, [s, qc]);
 
   // A look that ended, or a change in what is shown, asks for the list again.
-  const version = s && `${s.lastScanAt} ${s.total} ${s.unread}`;
+  const version = s && `${s.lastScanAt} ${s.total} ${s.unread} ${s.openReader?.changedAt}`;
   const shown = useRef(version);
   useEffect(() => {
     if (shown.current !== undefined && shown.current !== version) invalidateEbooks(qc);

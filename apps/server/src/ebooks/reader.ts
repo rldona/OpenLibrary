@@ -14,7 +14,7 @@ export const isReadable = (format: string) => format === 'epub' || format === 'p
 
 /** Answers of Google about this file alone; any other failure affects them all. */
 const FILE_ERRORS = new Set<unknown>([400, 403, 404, 416, 'no range', 'too large']);
-const aboutTheFile = (e: DriveError) =>
+export const aboutTheFile = (e: DriveError) =>
   e.key === 'errors.ebooksFolderUnreachable' ||
   (e.key === 'errors.driveFailed' && FILE_ERRORS.has(e.params.status));
 
@@ -35,7 +35,7 @@ export async function readFile(
       file.format === 'epub'
         ? await readEpub((start, end) => drive.range(file.id, start, end), file.size)
         : { data: null, cover: await drive.thumbnail(file.id) };
-    return { readState: 'done', data, coverAssetId: cover && (await store(assets, cover)) };
+    return { readState: 'done', data, coverAssetId: cover && (await storePicture(assets, cover)) };
   } catch (e) {
     if (e instanceof BadFileError || (e instanceof DriveError && aboutTheFile(e)))
       return { readState: 'failed', data: null, coverAssetId: null };
@@ -44,7 +44,7 @@ export async function readFile(
 }
 
 /** Keeps the picture as any other cover, re-encoded; null if it is broken or blank. */
-async function store(assets: AssetService, picture: Buffer): Promise<string | null> {
+export async function storePicture(assets: AssetService, picture: Buffer): Promise<string | null> {
   if (await isBlank(picture).catch(() => true)) return null;
   try {
     return (await assets.store(picture, 'import')).id;

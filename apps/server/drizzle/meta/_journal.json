@@ -113,6 +113,13 @@
       "when": 1798120667159,
       "tag": "0015_ebook_marks",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1798456725547,
+      "tag": "0016_openreader_covers",
+      "breakpoints": true
     }
   ]
 }

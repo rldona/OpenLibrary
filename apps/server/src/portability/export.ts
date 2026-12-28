@@ -75,8 +75,19 @@ export class ExportService {
           return {
             ...book,
             corrections,
+            // What comes from OpenReader is read again once the folder is connected.
             files: (filesOf.get(b.id) ?? []).map(
-              ({ ebookId: _e, format: _o, kind: _k, absentSince: _s, goneAt: _g, ...f }) => f,
+              ({
+                ebookId: _e,
+                format: _o,
+                kind: _k,
+                absentSince: _s,
+                goneAt: _g,
+                sha256: _h,
+                readerCoverId: _r,
+                readerCoverMark: _w,
+                ...f
+              }) => f,
             ),
           };
         });
