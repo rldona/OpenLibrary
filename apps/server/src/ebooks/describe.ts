@@ -11,6 +11,7 @@ type DescribedFile = {
   absentSince: string | null;
   data: FileData | null;
   coverAssetId: string | null;
+  readerCoverId: string | null;
 };
 
 const words = (s: string): string[] => fold(s).match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -79,6 +80,10 @@ export function describe(files: DescribedFile[]): EbookFields {
     publisher: first('publisher'),
     publishedYear: first('publishedYear'),
     isbn13,
-    coverAssetId: sorted.find((f) => f.coverAssetId)?.coverAssetId ?? null,
+    // The one chosen in OpenReader, whichever file it is of, before the ones inside.
+    coverAssetId:
+      sorted.find((f) => f.readerCoverId)?.readerCoverId ??
+      sorted.find((f) => f.coverAssetId)?.coverAssetId ??
+      null,
   };
 }

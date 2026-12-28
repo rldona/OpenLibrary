@@ -7,6 +7,9 @@
  *
  * After a look, the data and covers of the new files are read in the background, and what the owner
  * corrected (`ownerFields`) is never overwritten.
+ *
+ * The covers chosen in OpenReader come from another folder (openreader.ts). They go before the ones inside
+ * the files and after the owner's corrections here. A failure there never affects the list.
  */
 import { and, eq, gt, inArray, isNotNull, isNull, ne, notInArray } from 'drizzle-orm';
 import {
@@ -41,12 +44,15 @@ import type { Fetch } from '../lookup/providers.js';
 import { describe } from './describe.js';
 import { EbooksDrive, type RemoteFile } from './drive.js';
 import { formatOf, groupFiles } from './group.js';
+import { findOpenReader, markOf, readCover } from './openreader.js';
 import { paperBooks, paperIndex } from './paper.js';
-import { isReadable, readFile, type ReadResult } from './reader.js';
+import { aboutTheFile, isReadable, readFile, storePicture, type ReadResult } from './reader.js';
 
 const MINUTE = 60_000;
 const TICK_MS = MINUTE;
 const SCAN_EVERY_MS = 6 * 60 * MINUTE;
+/** Between looks at OpenReader's covers: one or two short requests when nothing changed. */
+export const COVERS_EVERY_MS = 10 * MINUTE;
 const RETRY_AFTER_MS = 30 * MINUTE;
 /** Between the two looks that a removal needs. */
 export const CONFIRM_AFTER_MS = 10 * MINUTE;
@@ -61,6 +67,8 @@ const READERS = 3;
 const MAX_FAILURES = 3;
 
 const STATE_KEY = 'ebooks.state';
+/** There is something here only while OpenReader's folder is shared. */
+const OPENREADER_KEY = 'ebooks.openreader';
 
 /** What the owner says of a book and no file can: never listed as a correction. */
 const MARKS = new Set<string>(['favorite', 'hidden', 'notes']);
@@ -78,6 +86,7 @@ type State = {
   /** The owner answered "keep the list" to a large removal: not asked again until it is over. */
   keepList: boolean;
 };
+type OpenReaderState = { changedAt: string | null };
 type EbookRow = typeof ebooks.$inferSelect;
 type FileRow = typeof ebookFiles.$inferSelect;
 type Found = RemoteFile & { format: string; kind: EbookFormat['kind'] };
@@ -102,6 +111,10 @@ export class EbooksService {
   private reading: Promise<void> | null = null;
   /** After a failure of Google, when to go on reading files. */
   private readAfter = 0;
+  private covering: Promise<void> | null = null;
+  /** When to look at OpenReader's covers again, and the state they were in when all of them were read. */
+  private coversAfter = 0;
+  private coversMark: string | null = null;
   private timer: NodeJS.Timeout | null = null;
   private stopped = false;
 
@@ -155,7 +168,23 @@ export class EbooksService {
       total: this.visible().length,
       hidden: this.visible().filter((b) => b.hidden).length,
       pendingRemoval: s?.pendingRemoval ?? null,
+      openReader: s && this.openReader(),
     };
+  }
+
+  private openReader(): EbookSource['openReader'] {
+    const saved = getMeta(this.db, OPENREADER_KEY);
+    if (!saved) return null;
+    const { changedAt } = JSON.parse(saved) as OpenReaderState;
+    const covers = new Set(
+      this.db
+        .select({ id: ebookFiles.readerCoverId })
+        .from(ebookFiles)
+        .where(and(isNotNull(ebookFiles.readerCoverId), isNull(ebookFiles.goneAt)))
+        .all()
+        .map((f) => f.id),
+    );
+    return { covers: this.visible().filter((b) => covers.has(b.coverAssetId)).length, changedAt };
   }
 
   async folders(): Promise<EbookFolders> {
@@ -186,6 +215,7 @@ export class EbooksService {
 
   disconnect(list: 'keep' | 'delete'): void {
     deleteMeta(this.db, STATE_KEY);
+    deleteMeta(this.db, OPENREADER_KEY);
     if (list === 'keep') return;
     const at = this.now().toISOString();
     this.db.transaction((tx) => {
@@ -227,7 +257,10 @@ export class EbooksService {
     const s = this.state();
     if (!this.drive || !s) return;
     if (this.ago(s.nextScanAt) >= 0) this.start();
-    else this.startReading();
+    else {
+      this.startReading();
+      this.startCovers();
+    }
   }
 
   stop(): void {
@@ -248,7 +281,7 @@ export class EbooksService {
   /** Resolves when the look under way ends, and the reading of files after it (tests). */
   async idle(): Promise<void> {
     await this.running;
-    await this.reading;
+    await Promise.all([this.reading, this.covering]);
   }
 
   private async scan(removeMany: boolean): Promise<void> {
@@ -289,6 +322,10 @@ export class EbooksService {
       this.log.info({ files: books.length, ...result }, 'ebooks scan done');
       this.readAfter = 0;
       this.startReading();
+      // Also when nothing changed there: the books may be new here.
+      this.coversAfter = 0;
+      this.coversMark = null;
+      this.startCovers();
     } catch (e) {
       const known = e instanceof DriveError;
       this.log.warn(known ? { reason: e.key, ...e.params } : { err: e }, 'ebooks scan failed');
@@ -404,7 +441,10 @@ export class EbooksService {
       if (!id) {
         id = uuidv7();
         const addedAt = g.files.map((f) => f.createdTime).sort()[0]!;
-        const files = g.files.map((f) => ({ ...f, absentSince: null, data: null, coverAssetId: null }));
+        const files = g.files.map((f) => ({
+          ...f,
+          ...{ absentSince: null, data: null, coverAssetId: null, readerCoverId: null },
+        }));
         const row: EbookRow = {
           ...{ id, version: 1, createdAt: at, updatedAt: at, deletedAt: null, missingSince: null, addedAt },
           ...{ favorite: false, hidden: false, notes: '' },
@@ -415,7 +455,8 @@ export class EbooksService {
         created.add(id);
       }
       for (const f of g.files) {
-        const read = readBefore(f, rows.get(f.id) ?? previous.get(f.id));
+        const before = rows.get(f.id) ?? previous.get(f.id);
+        const read = { ...readBefore(f, before), ...readerCoverBefore(f, before) };
         const row: FileRow = { ...f, ...read, ebookId: id, absentSince: null, goneAt: null };
         if (same(rows.get(f.id), row)) continue;
         db.insert(ebookFiles).values(row).onConflictDoUpdate({ target: ebookFiles.id, set: row }).run();
@@ -525,6 +566,81 @@ export class EbooksService {
     });
   }
 
+  // ---------- The covers chosen in OpenReader ----------
+
+  /** Looks for them in the background; does nothing if that is already under way or was done just now. */
+  private startCovers(): void {
+    const at = this.now().getTime();
+    if (this.covering || this.stopped || at < this.coversAfter) return;
+    this.coversAfter = at + COVERS_EVERY_MS;
+    this.covering = this.readCovers()
+      .catch((e: unknown) => {
+        const reason = e instanceof DriveError ? { reason: e.key, ...e.params } : { err: e };
+        this.log.warn(reason, 'OpenReader covers not read');
+      })
+      .finally(() => {
+        this.covering = null;
+      });
+  }
+
+  /**
+   * Brings the covers chosen since the last time. A folder that is not there, or a book it does not have,
+   * changes nothing: Google may show only part of what there is.
+   */
+  private async readCovers(): Promise<void> {
+    const found = await findOpenReader(this.client);
+    if (!found || this.stopped || !this.state()) return;
+    if (!getMeta(this.db, OPENREADER_KEY)) this.saveOpenReader({ changedAt: null });
+    if (found.mark === this.coversMark) return;
+    const covers = await found.covers();
+    let changed = 0;
+    let complete = true;
+    for (const [sha256, file] of covers) {
+      const rows = this.db.select().from(ebookFiles).where(eq(ebookFiles.sha256, sha256)).all();
+      const mark = file && markOf(file);
+      if (!rows.some((r) => r.readerCoverMark !== mark)) continue;
+      let id: string | null = null;
+      if (file)
+        try {
+          const picture = await readCover(this.client, file);
+          id = picture && (await storePicture(this.assets, picture));
+        } catch (e) {
+          // This file alone cannot be read; the others may.
+          if (!(e instanceof DriveError && aboutTheFile(e))) throw e;
+          complete = false;
+          continue;
+        }
+      if (this.stopped || !this.state()) return;
+      if (this.keepCover(sha256, id, mark)) {
+        changed++;
+        this.saveOpenReader({ changedAt: this.now().toISOString() });
+      }
+    }
+    // A look at the folder in the meantime may have brought books that were not there.
+    if (complete && this.coversAfter) this.coversMark = found.mark;
+    if (changed) this.log.info({ covers: changed }, 'OpenReader covers read');
+  }
+
+  private saveOpenReader(s: OpenReaderState): void {
+    setMeta(this.db, OPENREADER_KEY, JSON.stringify(s));
+  }
+
+  /** Whether some book shows another cover. */
+  private keepCover(sha256: string, id: string | null, mark: string | null): boolean {
+    return this.db.transaction((tx) => {
+      const same = eq(ebookFiles.sha256, sha256);
+      tx.update(ebookFiles).set({ readerCoverId: id, readerCoverMark: mark }).where(same).run();
+      const books = tx.selectDistinct({ id: ebookFiles.ebookId }).from(ebookFiles).where(same).all();
+      return books
+        .map(({ id }) => {
+          const b = tx.select().from(ebooks).where(eq(ebooks.id, id)).get();
+          const files = this.filesOf(id);
+          return !!b && !b.deletedAt && files.length > 0 && this.write(b, fromFiles(b, files));
+        })
+        .some(Boolean);
+    });
+  }
+
   private filesOf(ebookId: string): FileRow[] {
     return this.db
       .select()
@@ -620,7 +736,8 @@ export class EbooksService {
     taken.add(id);
     const rows = files.map((f): FileRow => {
       const { format, kind } = formatOf(f.name)!;
-      return { ...f, format, kind, ebookId: id, absentSince: null, goneAt: null };
+      const unknown = { sha256: null, readerCoverId: null, readerCoverMark: null };
+      return { ...f, ...unknown, format, kind, ebookId: id, absentSince: null, goneAt: null };
     });
     const said = { ...describe(rows), ...corrections, ownerFields: corrected.sort() };
     const row = { ...book, ...sorted(said), id, version: 1, deletedAt: null, missingSince: null };
@@ -778,6 +895,13 @@ function readBefore(f: Found, before: FileRow | undefined): ReadResult {
   const { data = null, coverAssetId = null } = before ?? {};
   if (!isReadable(f.format)) return { readState: 'done', data: null, coverAssetId: null };
   return { data, coverAssetId, readState: before && sameContent(before, f) ? before.readState : 'pending' };
+}
+
+/** The cover chosen in OpenReader is of the exact file: another content is another book there. */
+function readerCoverBefore(f: Found, before: FileRow | undefined) {
+  const { readerCoverId = null, readerCoverMark = null } =
+    f.sha256 && before?.sha256 === f.sha256 ? before : {};
+  return { readerCoverId, readerCoverMark };
 }
 
 const toDTO = (b: EbookRow, paper: string[]): EbookDTO => ({

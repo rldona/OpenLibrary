@@ -213,6 +213,11 @@ export const es: Record<keyof typeof en, string> = {
   'ebooks.connect.connecting': 'Conectando…',
   'ebooks.folderTitle': 'Carpeta de los ebooks',
   'ebooks.folderHint': 'Compartida con {email}. La app solo la lee.',
+  'ebooks.openReader.title': 'Portadas de OpenReader',
+  'ebooks.openReader.count.one': '{n} libro muestra la portada que elegiste en OpenReader.',
+  'ebooks.openReader.count.other': '{n} libros muestran la portada que elegiste en OpenReader.',
+  'ebooks.openReader.hint':
+    'Si lees con OpenReader, comparte su carpeta «OpenReader/Común» con {email} en Google Drive, como Lector, y las portadas que elijas allí se verán también aquí.',
   'ebooks.changeFolder': 'Cambiar de carpeta',
   'ebooks.disconnect': 'Desconectar',
   'ebooks.disconnectTitle': '¿Desconectar la carpeta?',

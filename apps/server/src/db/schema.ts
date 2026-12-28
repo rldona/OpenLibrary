@@ -345,6 +345,8 @@ export const ebookFiles = sqliteTable(
     kind: text('kind', { enum: EBOOK_KINDS }).notNull(),
     size: integer('size').notNull(),
     md5: text('md5'),
+    /** Identifies the book in OpenReader. */
+    sha256: text('sha256'),
     link: text('link'),
     createdTime: text('created_time').notNull(),
     modifiedTime: text('modified_time').notNull(),
@@ -355,6 +357,9 @@ export const ebookFiles = sqliteTable(
     /** What the file says about itself. */
     data: text('data', { mode: 'json' }).$type<FileData>(),
     coverAssetId: text('cover_asset_id').references(() => assets.id),
+    /** The cover the owner chose for it in OpenReader, and the version of OpenReader's file it was in. */
+    readerCoverId: text('reader_cover_id').references(() => assets.id),
+    readerCoverMark: text('reader_cover_mark'),
     /** First complete scan that did not find it. */
     absentSince: text('absent_since'),
     /** A later scan did not find it either: it no longer counts for its book. */

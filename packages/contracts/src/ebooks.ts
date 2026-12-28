@@ -111,6 +111,13 @@ export type EbookSource = {
   hidden: number;
   /** Books that vanished at once and wait for the owner's word before leaving the list. */
   pendingRemoval: number | null;
+  /** The covers chosen in OpenReader, the owner's reading app; null if its folder is not shared. */
+  openReader: {
+    /** Books of the list that show one. */
+    covers: number;
+    /** When the last one arrived or left. */
+    changedAt: string | null;
+  } | null;
 };
 export type EbookFolders = { items: { id: string; name: string }[] };
 

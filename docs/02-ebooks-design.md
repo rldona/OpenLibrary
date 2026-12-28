@@ -354,3 +354,18 @@ The covers of the wishes were missing from the zip; they are in it now.
 - Their files are not in any Drive, so they have no "Open in Drive" and no covers, and the section says that no folder is connected.
 - The command stops if there are ebooks already or a folder is connected, even with no books on paper: made-up ebooks never go into the owner's list. It loads everything or nothing.
 - Connecting a real folder afterwards takes them away like any other missing file; as they are more than ten, it asks first (§3).
+
+## 23. The covers chosen in OpenReader
+
+The owner reads these books with OpenReader (iPad and Android) and changes covers there. OpenReader never writes into the books: a chosen cover is kept in its own folder in Drive, so the ebooks here went on showing the one inside the file. Now that folder is read too.
+
+- **What has to be shared**: only `OpenReader/Común`, with the same address as the books folder, as Viewer. It has what is common to all OpenReader's users: covers, book data and the list of users. The server uses the covers alone; nothing else is stored or logged. The folders of each user, with what they read, are not needed.
+- **How it is found**: by OpenReader's public mark (`properties.openreader = comun`), not by its name, so there is nothing to choose in the web. It is not offered as a books folder.
+- **How a book is matched**: by the SHA-256 of its file, which is OpenReader's own identifier and which Drive gives (`sha256Checksum`). Never by title. An audiobook made of a folder with several files has no such value, so its cover does not come.
+- **Which cover shows**: the one corrected here (`ownerFields`), then OpenReader's, then the file's. "Use the file's cover" removes the correction made here, so it goes back to OpenReader's if there is one.
+- **When**: every 10 minutes the server asks whether OpenReader's index changed, one or two short requests; only new covers are downloaded. Also after every complete look. The change goes into the sync like any other, so phones get it with theirs.
+- **Going back** to the book's own cover in OpenReader does the same here. A folder, a book or a cover that cannot be seen changes nothing, and a failure never shows as an error of the list.
+- It is one way: a cover changed here does not go to OpenReader.
+- The export has the picture on show, but not where it came from: after importing, OpenReader's covers come back once the folders are read.
+
+Migration `0016_openreader_covers` (`sha256`, `reader_cover_id` and `reader_cover_mark` in `ebook_files`). No change in the sync format and no new APK. The web's "Folder" dialog says how to share it, and then how many books show one of these covers.

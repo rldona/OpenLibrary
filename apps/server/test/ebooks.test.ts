@@ -30,7 +30,16 @@ const ROOT = 'rootfolder01';
 const FOLDER = 'application/vnd.google-apps.folder';
 const MIN = 60_000;
 
-type Item = { id: string; name: string; parents: string[]; mimeType: string; md5Checksum?: string };
+type Item = {
+  id: string;
+  name: string;
+  parents: string[];
+  mimeType: string;
+  md5Checksum?: string;
+  sha256Checksum?: string;
+  modifiedTime?: string;
+  properties?: Record<string, string>;
+};
 type Content = { file?: Buffer; thumbnail?: Buffer };
 
 type FakeDrive = {
@@ -79,10 +88,10 @@ function fakeDrive(pageSize = 1000) {
       }
       expect(init?.method ?? 'GET').toBe('GET');
       const full = (i: Item) => ({
+        modifiedTime: '2026-01-02T00:00:00.000Z',
         ...i,
         size: String(contents.get(i.id)?.file?.length ?? 1000),
         createdTime: '2026-01-01T00:00:00.000Z',
-        modifiedTime: '2026-01-02T00:00:00.000Z',
         webViewLink: `https://drive.google.com/file/d/${i.id}/view`,
       });
       if (url.hostname === 'lh3.googleusercontent.com')
@@ -97,7 +106,9 @@ function fakeDrive(pageSize = 1000) {
         const content = contents.get(one[1]!);
         if (item && url.searchParams.get('alt') === 'media') {
           const file = content?.file ?? Buffer.from('not a book');
-          const [from, to] = new Headers(init?.headers).get('range')!.slice(6).split('-').map(Number);
+          const range = new Headers(init?.headers).get('range');
+          if (!range) return new Response(new Uint8Array(file));
+          const [from, to] = range.slice(6).split('-').map(Number);
           return new Response(new Uint8Array(file.subarray(from, to! + 1)), { status: 206 });
         }
         if (item && url.searchParams.get('fields') === 'thumbnailLink')
@@ -107,9 +118,13 @@ function fakeDrive(pageSize = 1000) {
         return item ? Response.json(item) : new Response('{}', { status: 404 });
       }
       const query = url.searchParams.get('q')!;
+      const marked = [...items.values()].filter((i) => i.properties?.openreader === 'comun').map(full);
+      if (query.startsWith('properties has')) return Response.json({ files: marked });
       if (query.startsWith('sharedWithMe'))
         return Response.json({
-          files: drive.shared ? [full({ id: ROOT, name: 'Libros', parents: [], mimeType: FOLDER })] : [],
+          files: drive.shared
+            ? [full({ id: ROOT, name: 'Libros', parents: [], mimeType: FOLDER }), ...marked]
+            : [],
         });
       const parents = [...query.matchAll(/'([^']+)' in parents/g)].map((m) => m[1]!);
       const all = [...items.values()].filter((i) => i.parents.some((p) => parents.includes(p)));
@@ -416,7 +431,11 @@ describe('ebooks: following the folder', () => {
     const asked = drive.requests.length;
     advance(60 * MIN);
     app.ebooks.tick();
-    expect(drive.requests).toHaveLength(asked);
+    await app.ebooks.idle();
+    // Only whether OpenReader's covers are there.
+    expect(drive.requests.slice(asked).flatMap((r) => r.searchParams.get('q')?.slice(0, 14) ?? [])).toEqual([
+      'properties has',
+    ]);
     expect((await web.get('/ebooks/source')).body.stale).toBe(true);
   });
 });
@@ -995,5 +1014,137 @@ describe('ebooks: the sample data', () => {
     await made.web.post('/ebooks/source/confirm', { action: 'remove' });
     await made.app.ebooks.idle();
     expect(titles(await made.list())).toEqual(['Uno']);
+  });
+});
+
+describe('ebooks: the covers chosen in OpenReader', () => {
+  const picture = (seed: number) =>
+    sharp({ create: { width: 300, height: 450, channels: 3, background: '#fff', noise: noise(seed) } })
+      .jpeg()
+      .toBuffer();
+  const noise = (seed: number) => ({ type: 'gaussian' as const, mean: 60 + seed * 40, sigma: 40 });
+  const SHA = 'a'.repeat(64);
+  const PLACE = 'openreader-comun';
+
+  /** Two books, and OpenReader's folder with what it says of the first one. */
+  function withReader() {
+    const drive = fakeDrive();
+    drive.put('orwell-file', 'George Orwell - 1984.m4b');
+    drive.items.get('orwell-file')!.sha256Checksum = SHA;
+    drive.put('homero-file', 'Homero - Odisea.m4b');
+    let n = 0;
+    const file = (id: string, name: string, content: unknown) => {
+      drive.put(id, name, { parent: PLACE, mimeType: 'application/json', md5: `v${++n}` });
+      drive.contents.set(id, { file: Buffer.from(JSON.stringify(content)) });
+    };
+    const share = () => {
+      drive.put(PLACE, 'Común', { parent: 'elsewhere', mimeType: FOLDER });
+      drive.items.get(PLACE)!.properties = { openreader: 'comun' };
+    };
+    /** As the app does: the cover first and the index last. */
+    const choose = (cover: Buffer | null, ownCover: boolean | null = true) => {
+      file('cover-1', `libro-${SHA}.json`, { ink: {}, ...(cover && { cover: cover.toString('base64') }) });
+      const book = { title: '1984', author: 'George Orwell', ownCover, coverAt: ++n };
+      file('index', 'biblioteca.json', { version: 1, books: { [SHA]: book, ['b'.repeat(64)]: book } });
+    };
+    return { drive, share, choose };
+  }
+  const orwell = (items: EbookDTO[]) => items.find((b) => b.title === '1984')!;
+
+  it('shows them, follows the changes and goes back to the one of the file', async () => {
+    const { drive, share, choose } = withReader();
+    const { scan, list, app, advance, web } = await setup(drive);
+    expect((await scan(11)).openReader).toBeNull();
+    share();
+    choose(await picture(1));
+    expect((await scan()).openReader).toMatchObject({ covers: 1 });
+    const first = orwell(await list());
+    expect(first).toMatchObject({ coverAssetId: expect.any(String), ownerFields: [] });
+    expect((await list()).filter((b) => b.coverAssetId)).toHaveLength(1);
+
+    // Between complete looks, a short one finds the new cover.
+    const seq = (await web.get('/sync/snapshot')).body as SyncSnapshot;
+    choose(await picture(2));
+    advance(11 * MIN);
+    const asked = drive.requests.length;
+    app.ebooks.tick();
+    await app.ebooks.idle();
+    expect(drive.requests.slice(asked).some((r) => r.searchParams.get('q')?.includes(ROOT))).toBe(false);
+    const second = orwell(await list());
+    expect(second.coverAssetId).not.toBe(first.coverAssetId);
+    const pulled = (await web.get(`/sync/pull?since=${seq.cursor}&epoch=${seq.epoch}`)).body as SyncPullPage;
+    expect(pulled.ebooks.map((b) => b.coverAssetId)).toEqual([second.coverAssetId]);
+
+    choose(null, null);
+    expect((await scan(11)).openReader).toMatchObject({ covers: 0 });
+    expect(orwell(await list()).coverAssetId).toBeNull();
+  });
+
+  it('asks for nothing more while nothing changes there', async () => {
+    const { drive, share, choose } = withReader();
+    share();
+    choose(await picture(1));
+    const { app, advance } = await setup(drive);
+    // The second look at a new folder.
+    advance(11 * MIN);
+    app.ebooks.tick();
+    await app.ebooks.idle();
+    const asked = drive.requests.length;
+    app.ebooks.tick();
+    expect(drive.requests).toHaveLength(asked);
+    advance(11 * MIN);
+    app.ebooks.tick();
+    await app.ebooks.idle();
+    expect(drive.requests.slice(asked).filter((r) => r.searchParams.get('alt') === 'media')).toEqual([]);
+  });
+
+  it('the cover chosen here wins, and "use the file" goes back to the one of OpenReader', async () => {
+    const { drive, share, choose } = withReader();
+    share();
+    choose(await picture(1));
+    const { list, web, scan } = await setup(drive);
+    const b = orwell(await list());
+    await web.patch(`/ebooks/${b.id}`, { fields: { coverAssetId: null } });
+    choose(await picture(2));
+    await scan(11);
+    expect(orwell(await list())).toMatchObject({ coverAssetId: null, ownerFields: ['coverAssetId'] });
+    await web.patch(`/ebooks/${b.id}`, { useFile: ['coverAssetId'] });
+    const after = orwell(await list()).coverAssetId;
+    expect(after).toEqual(expect.any(String));
+    expect(after).not.toBe(b.coverAssetId);
+  });
+
+  it('keeps what it has when the folder, a file or Google fails', async () => {
+    const { drive, share, choose } = withReader();
+    share();
+    choose(await picture(1));
+    const { list, scan } = await setup(drive);
+    const { coverAssetId } = orwell(await list());
+    const kept = async () => {
+      expect((await scan(11)).lastError).toBeNull();
+      expect(orwell(await list()).coverAssetId).toBe(coverAssetId);
+    };
+    drive.contents.set('index', { file: Buffer.from('{"version":2,"books":{}}') });
+    await kept();
+    choose(await picture(2));
+    drive.fail = (url) => (url.pathname.endsWith('/cover-1') ? new Response('{}', { status: 404 }) : null);
+    await kept();
+    drive.items.delete('cover-1');
+    drive.fail = null;
+    await kept();
+    drive.items.delete(PLACE);
+    await kept();
+  });
+
+  it('forgets the cover when the file is another one, and does not offer that folder for the books', async () => {
+    const { drive, share, choose } = withReader();
+    share();
+    choose(await picture(1));
+    const { list, scan, web } = await setup(drive);
+    expect((await web.get('/ebooks/source/folders')).body.items).toEqual([{ id: ROOT, name: 'Libros' }]);
+    const item = drive.items.get('orwell-file')!;
+    Object.assign(item, { sha256Checksum: 'c'.repeat(64), md5Checksum: 'other' });
+    await scan(11);
+    expect(orwell(await list()).coverAssetId).toBeNull();
   });
 });

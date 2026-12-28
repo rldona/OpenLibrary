@@ -143,7 +143,7 @@ describe('a book out of its files', () => {
     ...{ publisher: null, publishedYear: null, isbn13: null, ...d },
   });
   const file = (name: string, data: Partial<FileData> | null = null, more = {}) => ({
-    ...{ name, kind: 'ebook' as const, absentSince: null, coverAssetId: null },
+    ...{ name, kind: 'ebook' as const, absentSince: null, coverAssetId: null, readerCoverId: null },
     ...{ data: data && inside(data), ...more },
   });
   const from = (name: string, data: Partial<FileData>) => {

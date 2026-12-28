@@ -14,6 +14,8 @@ const PARENTS_PER_QUERY = 40;
 const THUMBNAIL_SIDE = 1200;
 const MAX_THUMBNAIL = 15 * 1024 * 1024;
 const RETRY_WAITS_MS = [1_000, 2_000, 4_000, 8_000, 16_000];
+/** The property that marks the folders of OpenReader, the owner's reading app (openreader.ts). */
+const OPENREADER = 'openreader';
 const RATE_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'backendError']);
 
 export type RemoteFile = {
@@ -23,20 +25,25 @@ export type RemoteFile = {
   folderPath: string;
   size: number;
   md5: string | null;
+  sha256: string | null;
   link: string | null;
   createdTime: string;
   modifiedTime: string;
 };
+/** A file of OpenReader's folder. */
+export type StoredFile = Pick<Item, 'id' | 'name' | 'modifiedTime' | 'md5Checksum'>;
 type Item = {
   id: string;
   name: string;
   mimeType: string;
   size?: string;
   md5Checksum?: string;
+  sha256Checksum?: string;
   createdTime: string;
   modifiedTime: string;
   parents?: string[];
   webViewLink?: string;
+  properties?: Record<string, string>;
 };
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms).unref());
@@ -134,7 +141,7 @@ export class EbooksDrive extends DriveRest {
           q: `${query} and trashed = false`,
           pageSize: '1000',
           fields:
-            'nextPageToken,incompleteSearch,files(id,name,mimeType,size,md5Checksum,createdTime,modifiedTime,parents,webViewLink)',
+            'nextPageToken,incompleteSearch,files(id,name,mimeType,size,md5Checksum,sha256Checksum,createdTime,modifiedTime,parents,webViewLink,properties)',
           ...(pageToken ? { pageToken } : {}),
         },
       );
@@ -146,10 +153,24 @@ export class EbooksDrive extends DriveRest {
     return out;
   }
 
-  /** Folders shared with the account. */
+  /** A small file, complete. */
+  async whole(id: string, max: number): Promise<Buffer> {
+    return body(await this.fetched(`${API}/files/${encodeURIComponent(id)}?alt=media`), max);
+  }
+
+  /** What OpenReader keeps for all its users, if that folder is shared too. Its name may change; its mark, no. */
+  async openReaderFiles(): Promise<StoredFile[]> {
+    const mark = `properties has { key='${OPENREADER}' and value='comun' }`;
+    const folders = await this.list(`${mark} and mimeType = '${FOLDER_MIME}'`);
+    if (!folders.length) return [];
+    const parents = folders.map(({ id }) => `'${q(id)}' in parents`).join(' or ');
+    return this.list(`(${parents}) and mimeType = 'application/json'`);
+  }
+
+  /** Folders shared with the account, without OpenReader's: there are no books in them. */
   async sharedFolders(): Promise<{ id: string; name: string }[]> {
     const items = await this.list(`sharedWithMe = true and mimeType = '${FOLDER_MIME}'`);
-    return items.map(({ id, name }) => ({ id, name }));
+    return items.filter((f) => !f.properties?.[OPENREADER]).map(({ id, name }) => ({ id, name }));
   }
 
   /** The folder, or an error if it is not there, not shared or not a folder. */
@@ -187,6 +208,7 @@ export class EbooksDrive extends DriveRest {
               folderPath,
               size: Number(item.size ?? 0),
               md5: item.md5Checksum ?? null,
+              sha256: item.sha256Checksum ?? null,
               link: item.webViewLink?.startsWith('https://') ? item.webViewLink : null,
               createdTime: item.createdTime,
               modifiedTime: item.modifiedTime,

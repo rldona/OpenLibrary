@@ -209,6 +209,11 @@ export const en = {
   'ebooks.connect.connecting': 'Connecting…',
   'ebooks.folderTitle': 'Ebooks folder',
   'ebooks.folderHint': 'Shared with {email}. The app only reads it.',
+  'ebooks.openReader.title': 'OpenReader covers',
+  'ebooks.openReader.count.one': '{n} book shows the cover you chose in OpenReader.',
+  'ebooks.openReader.count.other': '{n} books show the cover you chose in OpenReader.',
+  'ebooks.openReader.hint':
+    'If you read with OpenReader, share its “OpenReader/Común” folder with {email} in Google Drive, as Viewer, and the covers you choose there will show here too.',
   'ebooks.changeFolder': 'Change folder',
   'ebooks.disconnect': 'Disconnect',
   'ebooks.disconnectTitle': 'Disconnect the folder?',

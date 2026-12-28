@@ -25,6 +25,7 @@ const base: EbookSource = {
   total: 2,
   hidden: 0,
   pendingRemoval: null,
+  openReader: null,
 };
 const book = (id: string, title: string, format: string, kind: 'ebook' | 'audiobook'): EbookDTO => ({
   id,
@@ -199,6 +200,20 @@ describe('Ebooks', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Keep the list' }));
     await waitFor(() => expect(calls).toContain('DELETE /ebooks/source?list=keep'));
     expect(await screen.findByText(/no longer updated/)).toBeTruthy();
+  });
+
+  it('explains how to bring the covers of OpenReader, and counts them once they come', async () => {
+    serve({});
+    const { unmount } = renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Folder' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/share its “OpenReader\/Común” folder/).textContent).toContain(EMAIL);
+    expect(await axeViolations(dialog)).toEqual([]);
+    unmount();
+    serve({ openReader: { covers: 3, changedAt: null } });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Folder' }));
+    expect(await screen.findByText(/3 books show the cover/)).toBeTruthy();
   });
 
   it('says how many files are still to be read', async () => {
