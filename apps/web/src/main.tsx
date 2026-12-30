@@ -5,6 +5,8 @@ import { App } from './App';
 import { SnackbarProvider } from './components/snackbar';
 import { I18nProvider } from './i18n';
 import { ApiError } from './api';
+import { applyTheme } from './lib/theme';
+import '@fontsource-variable/archivo/wdth.css';
 import './styles.css';
 
 const queryClient = new QueryClient({
@@ -18,6 +20,7 @@ const queryClient = new QueryClient({
   },
 });
 
+applyTheme();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

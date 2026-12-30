@@ -43,10 +43,10 @@ export function QuotesSection({ data }: { data: WorkDetail }) {
   }
 
   return (
-    <section className="sec">
-      <h3>
+    <section className="book-sec">
+      <h2>
         {t('quotes.title')} {quotes.length > 0 && <span className="badge">{quotes.length}</span>}
-      </h3>
+      </h2>
       {quotes.map((q) =>
         editing !== 'new' && editing?.id === q.id ? (
           <QuoteEditor

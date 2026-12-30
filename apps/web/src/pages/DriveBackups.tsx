@@ -69,7 +69,7 @@ export function DriveBackups() {
     }
   }
 
-  const title = <h3>{t('data.drive.title')}</h3>;
+  const title = <h2>{t('data.drive.title')}</h2>;
   if (!q.data)
     return (
       <section className="panel">

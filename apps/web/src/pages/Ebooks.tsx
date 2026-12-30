@@ -11,6 +11,7 @@ import {
 import { api, coverUrl, errorText } from '../api';
 import { CoverButton } from '../components/coverViewer';
 import { SidePanel } from '../components/dialog';
+import { Link } from '../components/link';
 import { SelectMenu } from '../components/menu';
 import { Notes } from '../components/notes';
 import { useToast } from '../components/snackbar';
@@ -18,13 +19,12 @@ import { BusyLabel, EmptyState, ErrorState, GridSkeleton, LoadingState } from '.
 import { Banner, Cover, Icon } from '../components/ui';
 import { fmtAgo, fmtBytes, fmtDate, langName } from '../lib/format';
 import { useListView } from '../lib/listView';
-import { useNavMode } from '../lib/media';
 import { invalidateEbooks, keys } from '../lib/queries';
 import { navigate, setParams, useLocation } from '../lib/router';
 import { useDocumentTitle } from '../lib/title';
 import { useI18n } from '../i18n';
 import { EbookCoverDialog, EbookForm, useEbookCover, useEbookMarks } from './EbookEdit';
-import { ConnectEbooks, EbookFolderDialog } from './EbookFolder';
+import { ConnectEbooks, useEbookSource } from './EbookFolder';
 
 const PAGE = 60;
 const pick = <T extends string>(options: readonly T[], value: string | null) =>
@@ -39,10 +39,9 @@ const NO_FILTERS = {
 };
 const clear = () => set(NO_FILTERS);
 
-/** On phones the bottom bar has no room for Ebooks: the Library is "Paper" and "Digital". */
+/** The library's two sides: the books on paper and the ebooks. */
 export function PaperOrDigital({ digital }: { digital: boolean }) {
   const { t } = useI18n();
-  if (useNavMode() !== 'bar') return null;
   const link = (to: string, label: string, on: boolean) => (
     <a
       href={to}
@@ -69,12 +68,7 @@ export function Ebooks() {
   const { t } = useI18n();
   const qc = useQueryClient();
   const toast = useToast();
-  const [folderOpen, setFolderOpen] = useState(false);
-  const source = useQuery({
-    queryKey: keys.ebookSource,
-    queryFn: api.ebookSource,
-    refetchInterval: (q) => (q.state.data?.scanning ? 1500 : q.state.data?.unread ? 5000 : 60_000),
-  });
+  const source = useEbookSource();
   const s = source.data;
 
   async function act(fn: () => Promise<EbookSource>) {
@@ -139,9 +133,9 @@ export function Ebooks() {
                 </BusyLabel>
               </button>
             )}
-            <button className="btn" onClick={() => setFolderOpen(true)}>
+            <Link to="/settings/ebooks" className="btn">
               <Icon name="folder" size={16} /> {t('ebooks.folder')}
-            </button>
+            </Link>
           </div>
         )}
       </div>
@@ -185,7 +179,6 @@ export function Ebooks() {
       {showList && <EbookList empty={!s.total} />}
 
       <EbookPanel />
-      {folderOpen && s && <EbookFolderDialog source={s} onClose={() => setFolderOpen(false)} />}
     </>
   );
 }

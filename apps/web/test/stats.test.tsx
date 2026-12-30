@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { StatsDTO } from '@openlibrary/contracts/client';
 import { Stats } from '../src/pages/Stats';
 import { axeViolations, renderUi } from './render';
 
+const YEAR = new Date().getFullYear();
 const STATS: StatsDTO = {
   collection: {
     works: 13,
@@ -22,11 +24,15 @@ const STATS: StatsDTO = {
     finishedSessions: 1,
     abandonedSessions: 0,
     averageRating: 4.5,
-    byYear: [{ year: 2026, works: 1, pages: 464 }],
+    byYear: [
+      { year: YEAR, works: 2, pages: 464 },
+      { year: YEAR - 2, works: 1, pages: 200 },
+      { year: YEAR - 20, works: 3, pages: 900 },
+    ],
   },
   acquiredByYear: [{ year: 2026, copies: 9 }],
   authors: [{ key: 'George Orwell', count: 2 }],
-  subjects: [],
+  subjects: [{ key: 'Dystopia', count: 3 }],
   languages: [{ key: 'es', count: 11 }],
   wishlistOpen: 2,
   digital: {
@@ -39,57 +45,86 @@ const STATS: StatsDTO = {
   },
 };
 
-beforeEach(() =>
+const rated = (n: number, workId: string, title: string, rating: number | null) => ({
+  ...{ editionId: `e${n}`, workId, title, subtitle: null, authors: ['Ana'], subjects: [], rating },
+  ...{ publisher: null, publishedYear: null, language: null, isbn13: null, coverAssetId: null, pages: 200 },
+  ...{ metadataStatus: 'complete', editionCount: 1, lastAcquiredOn: null, readingStatus: 'read' },
+  ...{ favorite: false, copies: [] },
+});
+const ITEMS = [rated(1, 'w1', 'Dune', 5), rated(2, 'w1', 'Dune', 5), rated(3, 'w2', 'Zama', 4.5)];
+
+const serve = (stats: StatsDTO, items: object[] = [...ITEMS, rated(4, 'w3', 'Babel', null)]) =>
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response(JSON.stringify(STATS), { status: 200 })),
-  ),
-);
+    vi.fn(async (url: string) => {
+      const body = url.includes('/library') ? { items, total: items.length, tookMs: 1 } : stats;
+      return new Response(JSON.stringify(body), { status: 200 });
+    }),
+  );
+const render = () =>
+  renderUi(
+    <main>
+      <Stats />
+    </main>,
+  );
+
+beforeEach(() => {
+  history.replaceState(null, '', '/stats');
+  serve(STATS);
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Stats', () => {
-  it('has one heading level per depth, figures as name–value pairs and bars as lists', async () => {
-    renderUi(
-      <main>
-        <Stats />
-      </main>,
-    );
-    await screen.findByRole('heading', { level: 2, name: 'Collection' });
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      'Collection',
-      'Reading',
-      'Copies acquired per year',
-      'Authors',
-      'Subjects',
-      'Languages',
-    ]);
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
-      'Digital',
-      'Books read per year',
-    ]);
-    // A figure: its name (dt) and its number (dd).
-    const works = screen.getByText('Works');
-    expect(works.tagName).toBe('DT');
-    expect(works.nextElementSibling?.textContent).toBe('13');
-    // The ebooks, apart: a line of their own.
-    const digital = screen.getByRole('group', { name: 'Digital' });
-    expect(within(digital).getByText('381 digital books')).toBeTruthy();
-    expect(within(digital).getByText('Ebooks: 300 · PDF: 90 · 1 also on paper')).toBeTruthy();
-    expect(within(digital).getByRole('button', { name: 'See the ebooks' })).toBeTruthy();
-    // A chart: a list named by its heading, each row with its name and value as text.
-    const authors = screen.getByRole('list', { name: 'Authors' });
-    expect(within(authors).getByRole('listitem').textContent).toBe('George Orwell2');
+  it('starts with this year, and gives every chart as a list and every figure by its name', async () => {
+    render();
+    expect(await screen.findByRole('heading', { level: 1, name: `2 books read in ${YEAR}` })).toBeTruthy();
+    expect(
+      screen.getByText('13 books on paper · 381 digital books (1 also on paper) · 11 not read yet'),
+    ).toBeTruthy();
+    // The years between are there, empty, and the ones that do not fit are summed up.
+    const years = within(screen.getByRole('list', { name: 'Books read per year' })).getAllByRole('listitem');
+    expect(years).toHaveLength(10);
+    expect(years.slice(-3).map((li) => li.textContent)).toEqual([`1${YEAR - 2}`, `0${YEAR - 1}`, `2${YEAR}`]);
+    expect(screen.getByText(`3 before ${YEAR - 9}`)).toBeTruthy();
+    const copies = screen.getByText('Copies');
+    expect(copies.tagName).toBe('DT');
+    expect(copies.nextElementSibling?.textContent).toBe('17');
+    // As many editions as works: said once.
+    expect(screen.queryByText('Editions')).toBeNull();
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
-  it('says nothing of ebooks when there are none', async () => {
-    const none = { ...STATS, digital: { books: 0, kinds: [], alsoPaper: 0 } };
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify(none), { status: 200 })),
+  it('leads to the books behind a figure', async () => {
+    render();
+    await userEvent.click(await screen.findByRole('link', { name: 'Dystopia 3' }));
+    expect(location.pathname + location.search).toBe('/?subject=Dystopia');
+    expect(screen.getByRole('link', { name: 'Copies without a place' }).getAttribute('href')).toBe(
+      '/locations',
     );
-    renderUi(<Stats />);
-    await screen.findByRole('heading', { level: 2, name: 'Collection' });
-    expect(screen.queryByRole('heading', { name: 'Digital' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Ebooks' }).getAttribute('href')).toBe('/ebooks');
+  });
+
+  it('shows each of the best rated books once', async () => {
+    render();
+    const best = await screen.findByRole('list', { name: 'Best rated' });
+    expect(
+      within(best)
+        .getAllByRole('button')
+        .map((b) => b.querySelector('b')!.textContent),
+    ).toEqual(['Dune', 'Zama']);
+  });
+
+  it('says so when there is nothing to count', async () => {
+    serve(
+      {
+        ...STATS,
+        collection: { ...STATS.collection, copies: 0 },
+        digital: { books: 0, kinds: [], alsoPaper: 0 },
+      },
+      [],
+    );
+    render();
+    expect(await screen.findByRole('heading', { name: 'No figures yet' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Statistics' })).toBeTruthy();
   });
 });

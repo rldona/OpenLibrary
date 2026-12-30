@@ -1,6 +1,6 @@
 /**
- * The library's filters as chips (Material 3 filter chips): reading status, "to complete", location,
- * subject and language, each a menu with one choice, and the order in a menu with a check. Below, the
+ * The library's filters as chips (Material 3 filter chips): reading status, favorites and "to
+ * complete" at one press; location, subject and language, each a menu with one choice, and the order in a menu with a check. Below, the
  * filters in use as removable chips and "Clear filters". Everything lives in the URL.
  */
 import {
@@ -9,6 +9,7 @@ import {
   type LibraryQuery,
   type WorkReadingStatus,
 } from '@openlibrary/contracts/client';
+import { useState, type ReactNode } from 'react';
 import { SelectMenu, type MenuItem } from '../components/menu';
 import { Icon } from '../components/ui';
 import { langName } from '../lib/format';
@@ -28,12 +29,13 @@ export function libraryQueryOf(params: URLSearchParams): LibraryQuery {
       ? (reading as WorkReadingStatus)
       : undefined,
     provisional: params.get('toComplete') === '1' ? true : undefined,
+    favorite: params.get('favorite') === '1' ? true : undefined,
     sort: (params.get('sort') as LibraryQuery['sort']) ?? 'title',
   };
 }
 
 export const isFiltered = (q: LibraryQuery) =>
-  !!(q.q || q.location || q.subject || q.language || q.reading || q.provisional);
+  !!(q.q || q.location || q.subject || q.language || q.reading || q.provisional || q.favorite);
 
 export const clearFilters = () =>
   setParams({
@@ -43,20 +45,18 @@ export const clearFilters = () =>
     lang: undefined,
     reading: undefined,
     toComplete: undefined,
+    favorite: undefined,
   });
 
 const set = (patch: Record<string, string | undefined>) => setParams(patch, { replace: true });
 
-export function LibraryFilters({ q }: { q: LibraryQuery }) {
+/** `children` goes at the end of the row (the choice of view). */
+export function LibraryFilters({ q, children }: { q: LibraryQuery; children?: ReactNode }) {
   const { t } = useI18n();
   const locs = useLocations();
   const facets = useFacets();
   const flat = flattenLocations(locs.data);
 
-  const readingItems: MenuItem[] = [
-    { value: '', label: t('library.anyReading') },
-    ...WORK_READING_STATUSES.map((s) => ({ value: s, label: t(`reading.status.${s}`) })),
-  ];
   const locationItems: MenuItem[] = [
     { value: '', label: t('library.allLocations') },
     { value: 'none', label: t('copy.noLocation') },
@@ -84,6 +84,12 @@ export function LibraryFilters({ q }: { q: LibraryQuery }) {
       value: t(`reading.status.${q.reading}`),
       clear: { reading: undefined },
     },
+    q.favorite && {
+      key: 'favorite',
+      name: t('nav.favorites'),
+      value: '',
+      clear: { favorite: undefined },
+    },
     q.provisional && {
       key: 'toComplete',
       name: t('library.toComplete'),
@@ -109,6 +115,7 @@ export function LibraryFilters({ q }: { q: LibraryQuery }) {
       clear: { lang: undefined },
     },
   ].filter((x): x is Exclude<typeof x, '' | false | undefined> => !!x);
+  const [unfolded, setUnfolded] = useState(false);
   const chipText = (name: string, value: string) =>
     value ? t('library.filterValue', { name, value }) : name;
 
@@ -132,26 +139,54 @@ export function LibraryFilters({ q }: { q: LibraryQuery }) {
 
   return (
     <>
-      <div className="filters" role="group" aria-label={t('library.filters')}>
-        {menu(t('reading.title'), 'reading', readingItems, q.reading)}
+      <div className={`filters ${unfolded ? '' : 'folded'}`} role="group" aria-label={t('library.filters')}>
+        {WORK_READING_STATUSES.map((r) => (
+          <button
+            key={r}
+            type="button"
+            className={`chip-btn ${q.reading === r ? 'on' : ''}`}
+            aria-pressed={q.reading === r}
+            onClick={() => set({ reading: q.reading === r ? undefined : r })}
+          >
+            {t(`reading.status.${r}`)}
+          </button>
+        ))}
         <button
           type="button"
-          className={`chip-btn ${q.provisional ? 'on' : ''}`}
-          aria-pressed={!!q.provisional}
-          onClick={() => set({ toComplete: q.provisional ? undefined : '1' })}
+          className="chip-btn filters-toggle"
+          aria-expanded={unfolded}
+          onClick={() => setUnfolded(!unfolded)}
         >
-          {q.provisional && <Icon name="check" size={16} />}
-          {t('library.toComplete')}
+          {t('library.filters')}
+          <Icon name="chevDown" size={16} />
         </button>
-        {menu(
-          t('copy.location'),
-          'location',
-          locationItems,
-          q.location,
-          q.location ? locationLabel(q.location) : '',
-        )}
-        {menu(t('book.subjects'), 'subject', subjectItems, q.subject, q.subject)}
-        {menu(t('book.language'), 'lang', languageItems, q.language, q.language && langName(q.language))}
+        <div className="extra">
+          <button
+            type="button"
+            className={`chip-btn ${q.favorite ? 'on' : ''}`}
+            aria-pressed={!!q.favorite}
+            onClick={() => set({ favorite: q.favorite ? undefined : '1' })}
+          >
+            {t('nav.favorites')}
+          </button>
+          <button
+            type="button"
+            className={`chip-btn ${q.provisional ? 'on' : ''}`}
+            aria-pressed={!!q.provisional}
+            onClick={() => set({ toComplete: q.provisional ? undefined : '1' })}
+          >
+            {t('library.toComplete')}
+          </button>
+          {menu(
+            t('copy.location'),
+            'location',
+            locationItems,
+            q.location,
+            q.location ? locationLabel(q.location) : '',
+          )}
+          {menu(t('book.subjects'), 'subject', subjectItems, q.subject, q.subject)}
+          {menu(t('book.language'), 'lang', languageItems, q.language, q.language && langName(q.language))}
+        </div>
         <span className="grow" />
         <SelectMenu
           name={t('library.sort')}
@@ -161,8 +196,14 @@ export function LibraryFilters({ q }: { q: LibraryQuery }) {
           onChange={(v) => set({ sort: v === 'title' ? undefined : v })}
         >
           <Icon name="sort" size={16} />
-          {t('library.sortBy', { field: t(`library.sort.${q.sort ?? 'title'}`) })}
+          <span className="short" aria-hidden>
+            {t(`library.sort.${q.sort ?? 'title'}`)}
+          </span>
+          <span className="long">
+            {t('library.sortBy', { field: t(`library.sort.${q.sort ?? 'title'}`) })}
+          </span>
         </SelectMenu>
+        {children}
       </div>
       {inUse.length > 0 && (
         <div className="active-filters" role="group" aria-label={t('library.activeFilters')}>

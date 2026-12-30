@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { WishDTO } from '@openlibrary/contracts/client';
-import { arrangeWishes, wishViewOf } from '../src/lib/wishes';
+import { arrangeWishes, wishSortOf } from '../src/lib/wishes';
 import { Wishlist } from '../src/pages/Wishlist';
-import { renderUi } from './render';
+import { axeViolations, renderUi } from './render';
 
 const wish = (id: string, title: string, priority: WishDTO['priority'], createdAt: string): WishDTO => ({
   id,
@@ -29,98 +29,78 @@ const WISHES = [
 ];
 const titles = (ws: WishDTO[]) => ws.map((w) => w.title);
 
-describe('wish order and filter', () => {
-  it('reads them from the URL, with priority as the default order', () => {
-    expect(wishViewOf(new URLSearchParams(''))).toEqual({ sort: 'priority', priority: undefined });
-    expect(wishViewOf(new URLSearchParams('?sort=title&priority=low'))).toEqual({
-      sort: 'title',
-      priority: 'low',
-    });
-    expect(wishViewOf(new URLSearchParams('?sort=nope&priority=urgent'))).toEqual({
-      sort: 'priority',
-      priority: undefined,
-    });
+describe('wish order', () => {
+  it('reads it from the URL, with priority as the default', () => {
+    expect(wishSortOf(new URLSearchParams(''))).toBe('priority');
+    expect(wishSortOf(new URLSearchParams('?sort=title'))).toBe('title');
+    expect(wishSortOf(new URLSearchParams('?sort=nope'))).toBe('priority');
   });
 
   it('orders by priority (newest first within one), by date added and by title ignoring accents', () => {
-    expect(titles(arrangeWishes(WISHES, { sort: 'priority', priority: undefined }))).toEqual([
-      'Babel',
-      'Ábaco',
-      'Dune',
-      'Zama',
-    ]);
-    expect(titles(arrangeWishes(WISHES, { sort: 'added', priority: undefined }))).toEqual([
-      'Dune',
-      'Zama',
-      'Babel',
-      'Ábaco',
-    ]);
-    expect(titles(arrangeWishes(WISHES, { sort: 'title', priority: undefined }))).toEqual([
-      'Ábaco',
-      'Babel',
-      'Dune',
-      'Zama',
-    ]);
-    expect(titles(arrangeWishes(WISHES, { sort: 'title', priority: 'high' }))).toEqual(['Ábaco', 'Babel']);
+    expect(titles(arrangeWishes(WISHES, 'priority'))).toEqual(['Babel', 'Ábaco', 'Dune', 'Zama']);
+    expect(titles(arrangeWishes(WISHES, 'added'))).toEqual(['Dune', 'Zama', 'Babel', 'Ábaco']);
+    expect(titles(arrangeWishes(WISHES, 'title'))).toEqual(['Ábaco', 'Babel', 'Dune', 'Zama']);
   });
 });
 
-describe('Wishlist filters', () => {
+describe('Wishlist', () => {
+  let items: WishDTO[];
   beforeEach(() => {
+    items = WISHES;
+    history.replaceState(null, '', '/wishlist');
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) =>
         url.endsWith('/wishlist')
-          ? new Response(JSON.stringify({ items: WISHES }), { status: 200 })
+          ? new Response(JSON.stringify({ items }), { status: 200 })
           : new Response('{}', { status: 404 }),
       ),
     );
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  const listed = () =>
-    within(document.querySelector('ul.list') as HTMLElement)
-      .getAllByRole('listitem')
-      .map((li) => li.querySelector('b')!.textContent);
-
-  it('switches between covers and the table, remembering it', async () => {
-    const user = userEvent.setup();
-    history.replaceState(null, '', '/wishlist');
-    localStorage.removeItem('openlibrary.view.wishlist');
+  const onBought = vi.fn();
+  const render = () =>
     renderUi(
       <main>
-        <Wishlist onBought={vi.fn()} />
+        <Wishlist onBought={onBought} />
       </main>,
     );
-    await waitFor(() => expect(listed()).toHaveLength(4));
+  const wishesIn = (el: HTMLElement) =>
+    within(el)
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent);
 
-    await user.click(screen.getByRole('button', { name: 'Covers' }));
-    expect(document.querySelector('.grid .card')).toBeTruthy();
-    expect(document.querySelector('ul.list')).toBeNull();
-    expect(localStorage.getItem('openlibrary.view.wishlist')).toBe('grid');
+  it('shows them in groups by priority, or in one list with another order', async () => {
+    render();
+    const next = await screen.findByRole('region', { name: 'The next ones' });
+    expect(wishesIn(next)).toEqual(['Babel', 'Ábaco']);
+    expect(wishesIn(screen.getByRole('region', { name: 'When I can' }))).toEqual(['Dune']);
+    expect(wishesIn(screen.getByRole('region', { name: 'No hurry' }))).toEqual(['Zama']);
+    expect(screen.getByText('4 books you want')).toBeTruthy();
+    expect(await axeViolations(document.body)).toEqual([]);
 
-    await user.click(screen.getByRole('button', { name: 'Table' }));
-    expect(document.querySelector('ul.list')).toBeTruthy();
-    expect(document.querySelector('.grid')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Sort: Priority' }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Title' }));
+    expect(location.search).toBe('?sort=title');
+    expect(screen.queryByRole('region', { name: 'The next ones' })).toBeNull();
+    expect(wishesIn(document.body)).toEqual(['Ábaco', 'Babel', 'Dune', 'Zama']);
   });
 
-  it('filters by priority and orders from the chip menus, in the URL', async () => {
-    const user = userEvent.setup();
-    history.replaceState(null, '', '/wishlist?priority=high');
-    renderUi(
-      <main>
-        <Wishlist onBought={vi.fn()} />
-      </main>,
-    );
-    await waitFor(() => expect(listed()).toEqual(['Babel', 'Ábaco']));
-    expect(screen.getByRole('button', { name: 'Priority: High' })).toBeTruthy();
+  it('buys a wish from its card and opens it by its title', async () => {
+    render();
+    const next = await screen.findByRole('region', { name: 'The next ones' });
+    await userEvent.click(within(next).getAllByRole('button', { name: 'I bought it' })[0]!);
+    expect(onBought).toHaveBeenCalledWith(expect.objectContaining({ title: 'Babel' }));
+    await userEvent.click(within(next).getByRole('button', { name: 'Babel' }));
+    expect(location.search).toBe('?wish=4');
+    expect(await screen.findByRole('dialog', { name: 'Babel' })).toBeTruthy();
+  });
 
-    await user.click(screen.getByRole('button', { name: 'Sort: Priority' }));
-    await user.click(screen.getByRole('menuitemradio', { name: 'Title' }));
-    expect(new URLSearchParams(location.search).get('sort')).toBe('title');
-
-    await user.click(screen.getByRole('button', { name: 'Priority: High' }));
-    await user.click(screen.getByRole('menuitemradio', { name: 'Any priority' }));
-    expect(new URLSearchParams(location.search).get('priority')).toBeNull();
+  it('offers to add the first one when there are none', async () => {
+    items = [];
+    render();
+    expect(await screen.findByRole('heading', { name: 'No wishes' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Add wish' })).toHaveLength(1);
   });
 });

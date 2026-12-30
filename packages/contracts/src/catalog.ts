@@ -335,8 +335,19 @@ export type LibraryItem = {
   coverAssetId: string | null;
   metadataStatus: 'complete' | 'provisional';
   editionCount: number;
-  copies: { id: string; code: string; locationId: string | null; locationPath: string[] }[];
+  /** `version` is the `baseVersion` to move a copy from a list, without asking for its detail. */
+  copies: {
+    id: string;
+    code: string;
+    version: number;
+    locationId: string | null;
+    locationPath: string[];
+  }[];
   lastAcquiredOn: string | null;
+  /** Pages of the edition: how thick its spine is drawn. */
+  pages: number | null;
+  /** The work's derived reading status (BR13), as the `reading` filter. */
+  readingStatus: WorkReadingStatus;
   /** Web favorite mark of the work. */
   favorite: boolean;
   /** Latest rating given to a reading of the work, if any. */

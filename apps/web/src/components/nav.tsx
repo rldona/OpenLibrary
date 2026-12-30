@@ -1,128 +1,89 @@
 /**
- * The app's main navigation in its three forms (lib/media.ts): the side menu (≥ 1200 px), a navigation
- * rail (600–1199 px) and a bottom navigation bar (< 600 px). The bar carries the five main destinations;
- * "Covers", "Import and export" and "Sign out" are under Settings there.
+ * The app's main navigation (lib/media.ts): links in the header, or a bottom bar with "Add book" in the
+ * middle below 900 px. Four destinations: ebooks and favorites are part of the library, and "Covers" and
+ * "Backups and transfers" are under Settings, which is the button at the end of the header.
  */
+import type { MouseEvent } from 'react';
 import { navigate } from '../lib/router';
 import type { NavMode } from '../lib/media';
-import { LanguageSwitch, useI18n } from '../i18n';
+import { useI18n } from '../i18n';
 import { Icon, Logo } from './ui';
 
-export type View =
-  'library' | 'ebooks' | 'favorites' | 'locations' | 'wishlist' | 'stats' | 'covers' | 'data' | 'settings';
+export type View = 'library' | 'ebooks' | 'locations' | 'wishlist' | 'stats' | 'covers' | 'data' | 'settings';
 
-type Dest = { view: View; to: string; icon: string; label: string; short: string; count?: number };
+const DESTINATIONS = [
+  { view: 'library', to: '/', icon: 'spines', label: 'nav.library' },
+  { view: 'locations', to: '/locations', icon: 'shelves', label: 'nav.locations' },
+  { view: 'wishlist', to: '/wishlist', icon: 'bookmark', label: 'nav.wishlistShort' },
+  { view: 'stats', to: '/stats', icon: 'chart', label: 'nav.stats' },
+] as const;
 
-export function MainNav({
-  mode,
-  view,
-  counts,
-  onSignOut,
-}: {
-  mode: NavMode;
-  view: View;
-  counts: Partial<Record<View, number>>;
-  onSignOut: () => void;
-}) {
+/** The destination a view belongs to. */
+const sectionOf = (view: View): View =>
+  view === 'ebooks' ? 'library' : view === 'covers' || view === 'data' ? 'settings' : view;
+
+const go = (to: string) => (e: MouseEvent) => {
+  // New tab or window: the browser's own business.
+  if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  navigate(to);
+};
+
+export function MainNav({ mode, view, onAdd }: { mode: NavMode; view: View; onAdd: () => void }) {
   const { t } = useI18n();
-  const dest = (v: View, to: string, icon: string, label: string, short = label): Dest => ({
-    view: v,
-    to,
-    icon,
-    label,
-    short,
-    count: counts[v],
-  });
-  const main = [
-    dest('library', '/', 'book', t('nav.library')),
-    // On the bottom bar it is the "Digital" side of the library.
-    ...(mode === 'bar' ? [] : [dest('ebooks', '/ebooks', 'ebook', t('nav.ebooks'))]),
-    dest('favorites', '/favorites', 'heart', t('nav.favorites')),
-    dest('locations', '/locations', 'tree', t('nav.locations')),
-    dest('wishlist', '/wishlist', 'list', t('nav.wishlist'), t('nav.wishlistShort')),
-    dest('stats', '/stats', 'chart', t('nav.stats')),
-  ];
-  const covers = dest('covers', '/covers', 'image', t('nav.covers'));
-  const data = dest('data', '/data', 'download', t('nav.data'), t('nav.dataShort'));
-  const settings = dest('settings', '/settings', 'gear', t('nav.settings'));
-
-  // On the bottom bar, "Covers" and "Import and export" live under Settings, which stays marked there.
-  const shown =
-    mode !== 'bar'
-      ? view
-      : view === 'ebooks'
-        ? 'library'
-        : view === 'covers' || view === 'data'
-          ? 'settings'
-          : view;
-  const link = (d: Dest) => (
+  const section = sectionOf(view);
+  const links = DESTINATIONS.map((d) => (
     <a
       key={d.view}
       href={d.to}
-      className={`nav ${shown === d.view ? 'on' : ''}`}
-      aria-current={shown === d.view ? 'page' : undefined}
-      onClick={(e) => {
-        e.preventDefault();
-        navigate(d.to);
-      }}
+      className={`nav ${section === d.view ? 'on' : ''}`}
+      aria-current={section === d.view ? 'page' : undefined}
+      onClick={go(d.to)}
     >
-      <span className="nav-icon">
-        <Icon name={d.icon} />
-        {mode !== 'drawer' && !!d.count && (
-          <span className="badge-n" aria-hidden>
-            {d.count}
-          </span>
-        )}
-      </span>
-      <span className="nav-label">{mode === 'drawer' ? d.label : d.short}</span>
-      {/* The badge sits on the icon; its number is read after the name. */}
-      {/* A space between the name and the number, so they are read as two words. */}
-      {d.count !== undefined && ' '}
-      {mode !== 'drawer' && !!d.count && <span className="sr-only">{d.count}</span>}
-      {mode === 'drawer' && d.count !== undefined && <span className="n">{d.count}</span>}
+      {mode === 'bar' && <Icon name={d.icon} size={22} />}
+      <span className="nav-label">{t(d.label)}</span>
     </a>
-  );
-
-  if (mode === 'bar')
+  ));
+  if (mode === 'top')
     return (
-      <nav className="bottom-bar" aria-label={t('a11y.mainNav')}>
-        {[...main, settings].map(link)}
+      <nav className="top-nav" aria-label={t('a11y.mainNav')}>
+        {links}
       </nav>
     );
-
-  const signOut = (
-    <button className="nav" onClick={onSignOut}>
-      <span className="nav-icon">
-        <Icon name="logout" />
-      </span>
-      <span className="nav-label">{t('nav.logout')}</span>
-    </button>
-  );
-
   return (
-    <aside className={mode === 'rail' ? 'side rail' : 'side'}>
-      <a
-        className="brand"
-        href="/"
-        onClick={(e) => {
-          e.preventDefault();
-          navigate('/');
-        }}
-      >
-        <Logo className="logo" />
-        {mode === 'drawer' && 'OpenLibrary'}
-      </a>
-      <nav aria-label={t('a11y.mainNav')}>
-        {main.map(link)}
-        {mode === 'drawer' && <div className="sep" />}
-        {link(covers)}
-        {link(data)}
-        {link(settings)}
-      </nav>
-      {signOut}
-      <div className="foot">
-        <LanguageSwitch />
-      </div>
-    </aside>
+    <nav className="bottom-bar" aria-label={t('a11y.mainNav')}>
+      {links.slice(0, 2)}
+      <button type="button" className="add" onClick={onAdd} aria-label={t('book.add')}>
+        <Icon name="plus" size={24} />
+      </button>
+      {links.slice(2)}
+    </nav>
+  );
+}
+
+/** The logo at the start of the header; on compact screens, without the name. */
+export function Brand({ mode }: { mode: NavMode }) {
+  return (
+    <a className="brand" href="/" aria-label="OpenLibrary" onClick={go('/')}>
+      <Logo className="logo" />
+      {mode === 'top' && <span>OpenLibrary</span>}
+    </a>
+  );
+}
+
+export function SettingsLink({ view }: { view: View }) {
+  const { t } = useI18n();
+  const on = sectionOf(view) === 'settings';
+  return (
+    <a
+      className={`icon-btn ${on ? 'on' : ''}`}
+      href="/settings"
+      aria-label={t('nav.settings')}
+      aria-current={on ? 'page' : undefined}
+      title={t('nav.settings')}
+      onClick={go('/settings')}
+    >
+      <Icon name="sliders" size={22} />
+    </a>
   );
 }

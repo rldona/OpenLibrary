@@ -76,9 +76,9 @@ Then sign in on the web, add a passkey (§11) and keep the recovery codes. Insta
 
 On Hobby, Railway offers **no volume backups** (only on Pro). What exists:
 
-- **Local database snapshot**: Railway provisioning sets `BACKUP_SCHEDULE=daily` (03:00 UTC; also at boot if the last success is missing or at least 24 hours old). Use `weekly` for Mondays at 03:00 UTC. At startup, weekly mode takes one catch-up snapshot if there is no valid success since the most recent Monday 03:00 UTC, then resumes the calendar schedule. Both schedules retry one hour after each failure and resume the normal schedule on success. `off` (the server default) disables this scheduler. The server checks integrity before replacing `backups/library.db`, keeps the newest `BACKUP_KEEP` dated copies (`library-YYYY-MM-DD.db`, default 7, range 1–90) and records `backups/last-success`. Import and export warns if the marker is missing or invalid, or older than 9 days for weekly and 3 days otherwise. These snapshots exclude covers and cannot protect against volume loss.
-- **Google Drive** (optional, the only copy outside Railway): set up once as in §6.1, then the web's Import and export page backs up the database and the covers to your Drive, manually or every 1, 5, 10 or 15 minutes (only when something changed).
-- **Full export** from the web (Import and export → zip with every record and cover), whenever you want a copy elsewhere. Or by hand: `railway volume files --volume app-volume download /backups/library.db ./library.db`.
+- **Local database snapshot**: Railway provisioning sets `BACKUP_SCHEDULE=daily` (03:00 UTC; also at boot if the last success is missing or at least 24 hours old). Use `weekly` for Mondays at 03:00 UTC. At startup, weekly mode takes one catch-up snapshot if there is no valid success since the most recent Monday 03:00 UTC, then resumes the calendar schedule. Both schedules retry one hour after each failure and resume the normal schedule on success. `off` (the server default) disables this scheduler. The server checks integrity before replacing `backups/library.db`, keeps the newest `BACKUP_KEEP` dated copies (`library-YYYY-MM-DD.db`, default 7, range 1–90) and records `backups/last-success`. Settings → Backups and transfers warns if the marker is missing or invalid, or older than 9 days for weekly and 3 days otherwise. These snapshots exclude covers and cannot protect against volume loss.
+- **Google Drive** (optional, the only copy outside Railway): set up once as in §6.1, then the web's Settings → Backups and transfers page backs up the database and the covers to your Drive, manually or every 1, 5, 10 or 15 minutes (only when something changed).
+- **Full export** from the web (Settings → Backups and transfers → zip with every record and cover), whenever you want a copy elsewhere. Or by hand: `railway volume files --volume app-volume download /backups/library.db ./library.db`.
 
 ### 6.1 Google Drive
 
@@ -104,7 +104,7 @@ railway variable set GOOGLE_OAUTH_CLIENT_ID=<client id> --service app
 railway variable set GOOGLE_OAUTH_CLIENT_SECRET --stdin --service app   # paste the secret, then Ctrl-D
 ```
 
-Setting a variable redeploys the service. Then, in the web: **Import and export → Backups to Google Drive → Connect Google Drive**, accept, press **Back up now** and pick the frequency. The authorisation lives in `/data/google-drive.json` (mode 600), outside the database, so it never travels inside a backup. **Disconnect** revokes it; the copies already in Drive are kept.
+Setting a variable redeploys the service. Then, in the web: **Settings → Backups and transfers → Backups to Google Drive → Connect Google Drive**, accept, press **Back up now** and pick the frequency. The authorisation lives in `/data/google-drive.json` (mode 600), outside the database, so it never travels inside a backup. **Disconnect** revokes it; the copies already in Drive are kept.
 
 ### 6.2 Ebooks from a Google Drive folder (optional)
 
@@ -160,7 +160,7 @@ railway ssh --service app -- node dist/cli.js after-restore
 
 The restored database brings back its own password, sessions and passkeys: sign in with the password you had then.
 
-**(d) Logical restore from a full export zip** (a new installation, another project, another host): provision and deploy (§2–§3), `set-password` (§4), web → Import and export → import the zip with a **dry run** first, then for real. Compare the totals with the export. Sessions, passkeys and devices are not part of the export: add a passkey again and reconnect the phones.
+**(d) Logical restore from a full export zip** (a new installation, another project, another host): provision and deploy (§2–§3), `set-password` (§4), web → Settings → Backups and transfers → import the zip with a **dry run** first, then for real. Compare the totals with the export. Sessions, passkeys and devices are not part of the export: add a passkey again and reconnect the phones.
 
 ## 8. Cost and usage limit
 

@@ -3,30 +3,188 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LANGS, PASSWORD_MIN_LENGTH, type Device } from '@openlibrary/contracts/client';
 import { api, errorText } from '../api';
 import { SIGN_OUT_FLUSH_MS, useSnackbar } from '../components/snackbar';
-import { ConfirmDialog } from '../components/dialog';
+import { ConfirmDialog, DialogCancel, Modal } from '../components/dialog';
+import { Link } from '../components/link';
+import { Segmented } from '../components/segmented';
 import { Icon } from '../components/ui';
-import { navigate } from '../lib/router';
 import { BusyLabel, ErrorState, LoadingState } from '../components/states';
 import { fmtDateTime } from '../lib/format';
+import { useNavMode } from '../lib/media';
+import { setTheme, THEMES, useTheme } from '../lib/theme';
 import { LANG_NAMES, useI18n } from '../i18n';
+import { Covers } from './Covers';
+import { Data } from './Data';
+import { EbookFolder } from './EbookFolder';
 import { PasskeysSection } from './Passkeys';
 
+/** The sections, in order. Covers and "Backups and transfers" keep the addresses they had as pages. */
+export const SETTINGS = [
+  { id: 'general', to: '/settings/general', label: 'settings.general', hint: 'settings.generalHint' },
+  { id: 'covers', to: '/covers', label: 'nav.covers', hint: 'settings.coversHint' },
+  { id: 'ebooks', to: '/settings/ebooks', label: 'nav.ebooks', hint: 'settings.ebooksHint' },
+  { id: 'data', to: '/data', label: 'settings.data', hint: 'settings.dataHint' },
+  { id: 'access', to: '/settings/access', label: 'settings.access', hint: 'settings.accessHint' },
+] as const;
+export type SettingsSection = (typeof SETTINGS)[number]['id'];
+
+/** The section of an address; none on `/settings` itself, which on a phone is the list of sections. */
+export const settingsSectionOf = (path: string): SettingsSection | undefined =>
+  SETTINGS.find((s) => path === s.to)?.id;
+
+/**
+ * Settings: the list of sections next to the open one; on a phone, one or the other.
+ */
 export function Settings({
+  section,
   onLogout,
   onSignOut,
-  compact = false,
 }: {
+  section: SettingsSection | undefined;
   /** The session is gone (revoked here): back to the sign-in screen. */
   onLogout: () => void;
   /** Signs out of this browser. */
   onSignOut: () => void;
-  /** Narrow screens: the bottom bar has no room for "Covers", "Import and export" and "Sign out": here. */
-  compact?: boolean;
 }) {
+  const { t } = useI18n();
+  const wide = useNavMode() === 'top';
+  const open = section ?? (wide ? 'general' : undefined);
+  return (
+    <div className="settings">
+      {(wide || !open) && (
+        <div className="settings-nav">
+          {/* The open section has the page's heading. */}
+          {open ? (
+            <p className="settings-title">{t('nav.settings')}</p>
+          ) : (
+            <h1 tabIndex={-1}>{t('nav.settings')}</h1>
+          )}
+          <nav aria-label={t('nav.settings')}>
+            {SETTINGS.map((s) => (
+              <Link
+                key={s.id}
+                to={s.to}
+                className={s.id === open ? 'on' : ''}
+                aria-current={s.id === open ? 'page' : undefined}
+              >
+                <b>{t(s.label)}</b>
+                <small>{t(s.hint)}</small>
+              </Link>
+            ))}
+          </nav>
+          <button type="button" className="btn ghost danger" onClick={onSignOut}>
+            <Icon name="logout" size={16} /> {t('nav.logout')}
+          </button>
+        </div>
+      )}
+      {open && (
+        <div className="settings-section">
+          {!wide && (
+            <Link to="/settings" className="btn ghost settings-back">
+              <Icon name="back" size={18} /> {t('nav.settings')}
+            </Link>
+          )}
+          {open === 'general' && <General />}
+          {open === 'covers' && <Covers />}
+          {open === 'ebooks' && <EbookFolder />}
+          {open === 'data' && <Data />}
+          {open === 'access' && <Access onLogout={onLogout} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function General() {
+  const { t } = useI18n();
+  const health = useQuery({ queryKey: ['health'], queryFn: api.health });
+  const theme = useTheme();
+  return (
+    <>
+      <div className="vh">
+        <h1 tabIndex={-1}>{t('settings.general')}</h1>
+      </div>
+      <div className="stack">
+        <section className="panel">
+          <h2>{t('settings.theme')}</h2>
+          <p className="muted">{t('settings.themeHint')}</p>
+          <Segmented
+            label={t('settings.theme')}
+            className="dense"
+            options={THEMES.map((value) => ({ value, label: t(`settings.theme.${value}`) }))}
+            value={theme}
+            onChange={setTheme}
+          />
+        </section>
+
+        <section className="panel">
+          <h2>{t('settings.language')}</h2>
+          <p className="muted">{t('settings.languageHint')}</p>
+          <LanguageRadios />
+        </section>
+
+        <section className="panel">
+          <h2>{t('settings.server')}</h2>
+          {health.isPending && <LoadingState compact />}
+          {health.isError && (
+            <ErrorState compact error={health.error} onRetry={() => void health.refetch()} />
+          )}
+          {health.data && (
+            <dl className="facts">
+              <div>
+                <dt>{t('settings.status')}</dt>
+                <dd>{t('settings.online')}</dd>
+              </div>
+              <div>
+                <dt>{t('settings.version')}</dt>
+                <dd>{health.data.version}</dd>
+              </div>
+              <div>
+                <dt>{t('settings.serverTime')}</dt>
+                <dd>{fmtDateTime(health.data.time)}</dd>
+              </div>
+              <div>
+                <dt>{t('settings.epoch')}</dt>
+                <dd className="mono">{health.data.epoch.slice(0, 8)}</dd>
+              </div>
+            </dl>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}
+
+/** Who can get in: passkeys, the sessions open and the password. */
+function Access({ onLogout }: { onLogout: () => void }) {
+  const { t } = useI18n();
+  const [changing, setChanging] = useState(false);
+  return (
+    <>
+      <div className="vh">
+        <h1 tabIndex={-1}>{t('settings.access')}</h1>
+      </div>
+      <div className="stack">
+        <PasskeysSection />
+        <Sessions onLogout={onLogout} />
+        <section className="panel">
+          <h2>{t('login.password')}</h2>
+          <p className="muted">{t('settings.passwordHint')}</p>
+          <div className="actions tight">
+            <button type="button" className="btn" onClick={() => setChanging(true)}>
+              {t('settings.changePassword')}
+            </button>
+          </div>
+        </section>
+      </div>
+      {changing && <ChangePassword onClose={() => setChanging(false)} />}
+    </>
+  );
+}
+
+function Sessions({ onLogout }: { onLogout: () => void }) {
   const { t } = useI18n();
   const qc = useQueryClient();
   const { show: toast, flush } = useSnackbar();
-  const health = useQuery({ queryKey: ['health'], queryFn: api.health });
   const devices = useQuery({ queryKey: ['devices'], queryFn: api.devices });
   const [revoking, setRevoking] = useState<Device | null>(null);
   const nameOf = (d: Device) => (d.kind === 'web' ? t('settings.browser') : d.name);
@@ -48,115 +206,29 @@ export function Settings({
   }
 
   return (
-    <>
-      <div className="vh">
-        <div>
-          <h1 tabIndex={-1}>{t('nav.settings')}</h1>
-          <p className="sub">{t('settings.subtitle')}</p>
-        </div>
-      </div>
-      <div className="stack">
-        <section className="panel">
-          <h3>{t('settings.language')}</h3>
-          <p className="muted">{t('settings.languageHint')}</p>
-          <LanguageRadios />
-        </section>
-
-        <section className="panel">
-          <h3>{t('settings.server')}</h3>
-          {health.isPending && <LoadingState compact />}
-          {health.isError && (
-            <ErrorState compact error={health.error} onRetry={() => void health.refetch()} />
-          )}
-          {health.data && (
-            <dl className="kv">
-              <div>
-                <dt>{t('settings.status')}</dt>
-                <dd>
-                  <span className="dot" /> {t('settings.online')}
-                </dd>
+    <section className="panel">
+      <h2>{t('settings.sessions')}</h2>
+      <p className="muted">{t('settings.sessionsHint')}</p>
+      {devices.isPending && <LoadingState compact />}
+      {devices.isError && <ErrorState compact error={devices.error} onRetry={() => void devices.refetch()} />}
+      <ul className="list">
+        {devices.data?.items.map((d) => (
+          <li key={d.id}>
+            <div>
+              <b>{nameOf(d)}</b>{' '}
+              {d.current && <span className="badge accent">{t('settings.thisSession')}</span>}
+              <div className="muted small">
+                {d.kind === 'device' && `${t('settings.device', { platform: d.platform })} · `}
+                {t('settings.created', { date: fmtDateTime(d.createdAt) })} ·{' '}
+                {t('settings.lastUsed', { date: fmtDateTime(d.lastSeenAt) })}
               </div>
-              <div>
-                <dt>{t('settings.version')}</dt>
-                <dd>{health.data.version}</dd>
-              </div>
-              <div>
-                <dt>{t('settings.serverTime')}</dt>
-                <dd>{fmtDateTime(health.data.time)}</dd>
-              </div>
-              <div>
-                <dt>{t('settings.epoch')}</dt>
-                <dd className="mono">{health.data.epoch.slice(0, 8)}</dd>
-              </div>
-            </dl>
-          )}
-        </section>
-
-        <section className="panel">
-          <h3>{t('settings.sessions')}</h3>
-          <p className="muted">{t('settings.sessionsHint')}</p>
-          {devices.isPending && <LoadingState compact />}
-          {devices.isError && (
-            <ErrorState compact error={devices.error} onRetry={() => void devices.refetch()} />
-          )}
-          <ul className="list">
-            {devices.data?.items.map((d) => (
-              <li key={d.id}>
-                <div>
-                  <b>{nameOf(d)}</b>{' '}
-                  {d.current && <span className="badge accent">{t('settings.thisSession')}</span>}
-                  <div className="muted small">
-                    {d.kind === 'device'
-                      ? t('settings.device', { platform: d.platform })
-                      : t('settings.browser')}{' '}
-                    · {t('settings.created', { date: fmtDateTime(d.createdAt) })} ·{' '}
-                    {t('settings.lastUsed', { date: fmtDateTime(d.lastSeenAt) })}
-                  </div>
-                </div>
-                <button className="btn sm ghost danger" onClick={() => setRevoking(d)}>
-                  {t('settings.revoke')}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <PasskeysSection />
-
-        <ChangePassword />
-
-        {compact && (
-          <section className="panel">
-            <h3>{t('settings.more')}</h3>
-            <p className="muted">{t('settings.moreHint')}</p>
-            <div className="actions tight">
-              <a
-                className="btn"
-                href="/covers"
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigate('/covers');
-                }}
-              >
-                <Icon name="image" size={16} /> {t('nav.covers')}
-              </a>
-              <a
-                className="btn"
-                href="/data"
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigate('/data');
-                }}
-              >
-                <Icon name="download" size={16} /> {t('nav.data')}
-              </a>
-              <button className="btn" onClick={onSignOut}>
-                <Icon name="logout" size={16} /> {t('nav.logout')}
-              </button>
             </div>
-          </section>
-        )}
-      </div>
+            <button type="button" className="btn sm ghost danger" onClick={() => setRevoking(d)}>
+              {t('settings.revoke')}
+            </button>
+          </li>
+        ))}
+      </ul>
       {revoking && (
         <ConfirmDialog
           title={t('settings.revokeTitle', { name: nameOf(revoking) })}
@@ -166,7 +238,7 @@ export function Settings({
           onConfirm={() => void revoke(revoking)}
         />
       )}
-    </>
+    </section>
   );
 }
 
@@ -212,74 +284,68 @@ function LanguageRadios() {
   );
 }
 
-function ChangePassword() {
+function ChangePassword({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
+  const qc = useQueryClient();
+  const { show: toast } = useSnackbar();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [repeat, setRepeat] = useState('');
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (next !== repeat) return setMsg({ ok: false, text: t('settings.passwordsDiffer') });
+    if (next !== repeat) return setError(t('settings.passwordsDiffer'));
     setBusy(true);
+    setError(null);
     try {
       await api.changePassword({ current, next });
-      setMsg({ ok: true, text: t('settings.passwordChanged') });
-      setCurrent('');
-      setNext('');
-      setRepeat('');
+      void qc.invalidateQueries({ queryKey: ['devices'] });
+      toast(t('settings.passwordChanged'));
+      onClose();
     } catch (err) {
-      setMsg({ ok: false, text: errorText(err, t) });
-    } finally {
+      setError(errorText(err, t));
       setBusy(false);
     }
   }
 
+  const field = (label: string, value: string, set: (v: string) => void, isNew: boolean) => (
+    <label>
+      {label}
+      <input
+        type="password"
+        autoComplete={isNew ? 'new-password' : 'current-password'}
+        minLength={isNew ? PASSWORD_MIN_LENGTH : undefined}
+        required
+        value={value}
+        onChange={(e) => set(e.target.value)}
+      />
+    </label>
+  );
   return (
-    <form className="panel" onSubmit={submit}>
-      <h3>{t('settings.changePassword')}</h3>
-      <div className="fgrid three">
-        <label>
-          {t('settings.currentPassword')}
-          <input
-            type="password"
-            autoComplete="current-password"
-            required
-            value={current}
-            onChange={(e) => setCurrent(e.target.value)}
-          />
-        </label>
-        <label>
-          {t('settings.newPassword', { min: PASSWORD_MIN_LENGTH })}
-          <input
-            type="password"
-            autoComplete="new-password"
-            minLength={PASSWORD_MIN_LENGTH}
-            required
-            value={next}
-            onChange={(e) => setNext(e.target.value)}
-          />
-        </label>
-        <label>
-          {t('settings.repeatPassword')}
-          <input
-            type="password"
-            autoComplete="new-password"
-            required
-            value={repeat}
-            onChange={(e) => setRepeat(e.target.value)}
-          />
-        </label>
-      </div>
-      {/* Always in the page, so the result is announced when it appears. */}
-      <div role="status">{msg && <p className={msg.ok ? 'ok' : 'err'}>{msg.text}</p>}</div>
-      <button className="btn" disabled={busy}>
-        <BusyLabel busy={busy} busyText={t('common.saving')}>
-          {t('settings.changePassword')}
-        </BusyLabel>
-      </button>
-    </form>
+    <Modal
+      title={t('settings.changePassword')}
+      onClose={onClose}
+      dirty={!!(current || next || repeat)}
+      footer={
+        <>
+          <DialogCancel>{t('common.cancel')}</DialogCancel>
+          <button type="submit" form="change-password" className="btn primary" disabled={busy}>
+            <BusyLabel busy={busy} busyText={t('common.saving')}>
+              {t('settings.changePassword')}
+            </BusyLabel>
+          </button>
+        </>
+      }
+    >
+      <form id="change-password" className="stack" onSubmit={submit}>
+        {field(t('settings.currentPassword'), current, setCurrent, false)}
+        {field(t('settings.newPassword', { min: PASSWORD_MIN_LENGTH }), next, setNext, true)}
+        {field(t('settings.repeatPassword'), repeat, setRepeat, true)}
+        {/* Always in the page, so the result is announced when it appears. */}
+        <div role="status">{error && <p className="err">{error}</p>}</div>
+      </form>
+    </Modal>
   );
 }

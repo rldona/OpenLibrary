@@ -1,26 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { CopyDTO, EditionDTO, WorkDTO } from '@openlibrary/contracts/client';
 import { api, ApiError, errorText } from './api';
+import { Gate } from './components/gate';
 import { Icon } from './components/ui';
-import { MainNav, type View } from './components/nav';
+import { Brand, MainNav, SettingsLink, type View } from './components/nav';
 import { SearchBox } from './components/search';
 import { useNavMode } from './lib/media';
 import { SIGN_OUT_FLUSH_MS, useSnackbar } from './components/snackbar';
 import { useDocumentTitle } from './lib/title';
 import { navigate, setParams, useLocation } from './lib/router';
-import { useLocations, useWishlist } from './lib/queries';
 import { useI18n } from './i18n';
 import { Library } from './pages/Library';
 import { Locations } from './pages/Locations';
-import { Settings } from './pages/Settings';
+import { Settings, SETTINGS, settingsSectionOf } from './pages/Settings';
 import { Login } from './pages/Login';
 import { Wishlist } from './pages/Wishlist';
 import { Stats } from './pages/Stats';
-import { Covers } from './pages/Covers';
 import { Ebooks } from './pages/Ebooks';
-import { Data } from './pages/Data';
-import { BookDrawer } from './pages/BookDrawer';
+import { BookPage } from './pages/BookPage';
 import { BookForm } from './pages/BookForm';
 import { CopyForm, type CopyMode } from './pages/CopyForm';
 
@@ -55,15 +53,13 @@ export function App() {
   if (state.phase === 'loading') return <p className="muted center pad">{t('common.loading')}</p>;
   if (state.phase === 'down')
     return (
-      <div className="center-card">
-        <div className="panel narrow">
-          <h1>{t('app.serverDown')}</h1>
-          <p className="muted">{state.message}</p>
-          <button className="btn" onClick={() => void refresh()}>
-            {t('common.retry')}
-          </button>
-        </div>
-      </div>
+      <Gate>
+        <h1>{t('app.serverDown')}</h1>
+        <p className="muted">{state.message}</p>
+        <button className="btn primary" onClick={() => void refresh()}>
+          {t('common.retry')}
+        </button>
+      </Gate>
     );
   if (state.phase === 'anon')
     return (
@@ -84,47 +80,55 @@ function Shell({ onLogout }: { onLogout: () => void }) {
   const { t } = useI18n();
   const { path, params } = useLocation();
   const [dialog, setDialog] = useState<Dialog>(null);
-  const locs = useLocations();
-  const wishes = useWishlist();
   const mode = useNavMode();
   const view: View = path.startsWith('/ebooks')
     ? 'ebooks'
-    : path.startsWith('/favorites')
-      ? 'favorites'
-      : path.startsWith('/locations')
-        ? 'locations'
-        : path.startsWith('/wishlist')
-          ? 'wishlist'
-          : path.startsWith('/stats')
-            ? 'stats'
-            : path.startsWith('/covers')
-              ? 'covers'
-              : path.startsWith('/data')
-                ? 'data'
-                : path.startsWith('/settings')
-                  ? 'settings'
-                  : 'library';
-  const searchesHere = view === 'library' || view === 'covers' || view === 'ebooks';
+    : path.startsWith('/locations')
+      ? 'locations'
+      : path.startsWith('/wishlist')
+        ? 'wishlist'
+        : path.startsWith('/stats')
+          ? 'stats'
+          : path.startsWith('/covers')
+            ? 'covers'
+            : path.startsWith('/data')
+              ? 'data'
+              : path.startsWith('/settings')
+                ? 'settings'
+                : 'library';
+  // A book opens over the view, which waits hidden as it was: its pages loaded, its filters and its scroll.
+  const book = params.get('book');
+  const content = useBookOver(book);
+  const [viewUsed, setViewUsed] = useState(!book);
+  if (!book && !viewUsed) setViewUsed(true);
+  const searchesHere = !book && (view === 'library' || view === 'covers' || view === 'ebooks');
+  // Covers and "Backups and transfers" are sections of Settings with an address of their own.
+  const inSettings = view === 'settings' || view === 'covers' || view === 'data';
+  const section = settingsSectionOf(path);
   const viewTitle = {
     library: t('nav.library'),
     ebooks: t('nav.ebooks'),
-    favorites: t('nav.favorites'),
     locations: t('nav.locations'),
     wishlist: t('nav.wishlist'),
     stats: t('nav.stats'),
     covers: t('nav.covers'),
-    data: t('nav.data'),
-    settings: t('nav.settings'),
+    data: t('settings.data'),
+    settings: t(SETTINGS.find((s) => s.id === section)?.label ?? 'nav.settings'),
   }[view];
   useDocumentTitle(viewTitle);
-  // Moving to another view puts the focus on its heading, as a page load would; filters do not move it.
-  const shownView = useRef(view);
+  // Favorites used to be a page of its own: old links open the library with its filter.
   useEffect(() => {
-    if (shownView.current === view) return;
-    shownView.current = view;
+    if (path.startsWith('/favorites')) navigate('/?favorite=1', { replace: true });
+  }, [path]);
+  // Moving to another view puts the focus on its heading, as a page load would; filters do not move it.
+  const page = view === 'settings' ? `settings ${section}` : view;
+  const shownPage = useRef(page);
+  useEffect(() => {
+    if (shownPage.current === page) return;
+    shownPage.current = page;
     document.querySelector<HTMLElement>('#content h1')?.focus();
-  }, [view]);
-  const { flush, pending } = useSnackbar();
+  }, [page]);
+  const { flush } = useSnackbar();
 
   // If the session expires, any 401 goes back to the login screen, after trying the pending deletions.
   const qc = useQueryClient();
@@ -169,20 +173,6 @@ function Shell({ onLogout }: { onLogout: () => void }) {
     retireCopy: (copy: CopyDTO) => setDialog({ kind: 'copy', mode: { kind: 'retire', copy } }),
   };
 
-  const nav = (
-    <MainNav
-      mode={mode}
-      view={view}
-      counts={{
-        locations: locs.data?.items.length,
-        // Wishes waiting for "Undo" are already out of the list, so out of the count too.
-        wishlist: wishes.data?.items.filter((w) => w.status === 'open' && !pending.has(`wish:${w.id}`))
-          .length,
-      }}
-      onSignOut={() => void logout()}
-    />
-  );
-
   async function logout() {
     // Deletions still waiting for "Undo" reach the server while the session is valid.
     await flush({ timeoutMs: SIGN_OUT_FLUSH_MS });
@@ -196,56 +186,48 @@ function Shell({ onLogout }: { onLogout: () => void }) {
       <a className="skip" href="#content">
         {t('a11y.skipToContent')}
       </a>
-      {mode !== 'bar' && nav}
+      <header className="top">
+        <Brand mode={mode} />
+        {mode === 'top' && <MainNav mode={mode} view={view} onAdd={addBook} />}
+        {/* In Covers and Ebooks the box filters their books; elsewhere it searches the library. The key keeps
+            a search being typed in one from landing on the other. */}
+        <SearchBox
+          key={searchesHere ? view : 'library'}
+          scope={view === 'ebooks' ? 'ebooks' : 'library'}
+          value={book ? '' : (params.get('q') ?? '')}
+          live={searchesHere}
+          onSearch={(q) =>
+            searchesHere
+              ? setParams({ q }, { replace: true })
+              : navigate(q ? `/?q=${encodeURIComponent(q)}` : '/')
+          }
+        />
+        {mode === 'top' && (
+          <button className="btn primary" onClick={addBook}>
+            <Icon name="plus" size={16} />
+            {t('book.add')}
+          </button>
+        )}
+        <SettingsLink view={view} />
+      </header>
       <main>
-        <header className="top">
-          {/* In Covers and Ebooks the box filters their books; elsewhere it searches the library. The key keeps
-              a search being typed in one from landing on the other. */}
-          <SearchBox
-            key={searchesHere ? view : 'library'}
-            scope={view === 'ebooks' ? 'ebooks' : 'library'}
-            value={params.get('q') ?? ''}
-            live={searchesHere}
-            onSearch={(q) =>
-              searchesHere
-                ? setParams({ q }, { replace: true })
-                : navigate(q ? `/?q=${encodeURIComponent(q)}` : '/')
-            }
-          />
-          {mode !== 'bar' && (
-            <button className="btn primary" onClick={addBook}>
-              <Icon name="plus" size={16} />
-              {t('book.add')}
-            </button>
-          )}
-        </header>
-        <section className="view" id="content" tabIndex={-1}>
-          {view === 'library' && <Library key="library" onAdd={addBook} />}
-          {view === 'ebooks' && <Ebooks />}
-          {view === 'favorites' && <Library key="favorites" onAdd={addBook} favoritesOnly />}
-          {view === 'locations' && <Locations />}
-          {view === 'wishlist' && <Wishlist onBought={boughtWish} />}
-          {view === 'stats' && <Stats />}
-          {view === 'covers' && <Covers />}
-          {view === 'data' && <Data />}
-          {view === 'settings' && (
-            <Settings onLogout={onLogout} onSignOut={() => void logout()} compact={mode === 'bar'} />
-          )}
-        </section>
+        {book && (
+          <section className="book" id="content" ref={content} tabIndex={-1} aria-label={t('drawer.label')}>
+            <BookPage {...actions} backTo={viewTitle} />
+          </section>
+        )}
+        {viewUsed && (
+          <section className="view" id={book ? undefined : 'content'} tabIndex={-1} hidden={!!book}>
+            {view === 'library' && <Library onAdd={addBook} />}
+            {view === 'ebooks' && <Ebooks />}
+            {view === 'locations' && <Locations />}
+            {view === 'wishlist' && <Wishlist onBought={boughtWish} />}
+            {view === 'stats' && <Stats />}
+            {inSettings && <Settings section={section} onLogout={onLogout} onSignOut={() => void logout()} />}
+          </section>
+        )}
       </main>
-      {mode === 'bar' && (
-        <>
-          {/* Material's FAB for the main action, above the navigation bar. */}
-          {/* Ebooks are added in Drive. */}
-          {view !== 'ebooks' && (
-            <button className="fab" onClick={addBook} aria-label={t('book.add')}>
-              <Icon name="plus" size={24} />
-            </button>
-          )}
-          {nav}
-        </>
-      )}
-      <BookDrawer {...actions} />
+      {mode === 'bar' && <MainNav mode={mode} view={view} onAdd={addBook} />}
       {dialog?.kind === 'book' && (
         <BookForm
           mode={dialog.mode}
@@ -258,4 +240,31 @@ function Shell({ onLogout }: { onLogout: () => void }) {
       {dialog?.kind === 'copy' && <CopyForm mode={dialog.mode} onClose={() => setDialog(null)} />}
     </div>
   );
+}
+
+/**
+ * Opening a book starts at the top of its page with the focus on it; closing it goes back to where the view
+ * was, with the focus on what opened it.
+ */
+function useBookOver(book: string | null) {
+  const page = useRef<HTMLElement>(null);
+  const shown = useRef(book);
+  const before = useRef<{ y: number; opener: Element | null }>({ y: 0, opener: null });
+  // Read while rendering: once the view is hidden the browser has already moved the scroll and the focus.
+  if (book && !shown.current) before.current = { y: window.scrollY, opener: document.activeElement };
+  useLayoutEffect(() => {
+    if (shown.current === book) return;
+    shown.current = book;
+    if (book) {
+      window.scrollTo(0, 0);
+      page.current?.focus({ preventScroll: true });
+      return;
+    }
+    const { y, opener } = before.current;
+    window.scrollTo(0, y);
+    const view = document.getElementById('content');
+    const back = opener && view?.contains(opener) ? opener : view?.querySelector('h1');
+    (back as HTMLElement | null | undefined)?.focus({ preventScroll: true });
+  }, [book]);
+  return page;
 }

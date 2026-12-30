@@ -46,7 +46,7 @@ export function PasskeysSection() {
 
   return (
     <section className="panel">
-      <h3>{t('passkeys.title')}</h3>
+      <h2>{t('passkeys.title')}</h2>
       <p className="muted">{t('passkeys.hint')}</p>
       {list.isPending && <LoadingState compact />}
       {list.isError && <ErrorState compact error={list.error} onRetry={() => void list.refetch()} />}

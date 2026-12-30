@@ -2,8 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReadingDTO, WorkDetail } from '@openlibrary/contracts/client';
-import { ReadingSection } from '../src/pages/ReadingSection';
+import { ReadingDetails, ReadingRating, ReadingStatus, useReading } from '../src/pages/ReadingSection';
 import { axeViolations, renderUi } from './render';
+
+/** Its three parts together, as the book's page has them. */
+function ReadingSection({ data }: { data: Parameters<typeof useReading>[0] }) {
+  const reading = useReading(data);
+  return (
+    <>
+      <ReadingStatus reading={reading} />
+      <ReadingRating reading={reading} />
+      <ReadingDetails reading={reading} />
+    </>
+  );
+}
 
 const T = '2026-11-01T10:00:00.000Z';
 const copy = (id: string, code: string) => ({

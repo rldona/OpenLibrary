@@ -120,12 +120,13 @@ describe('Library filters', () => {
     expect(libraryQueryOf(new URLSearchParams('?reading=abandoned')).reading).toBeUndefined();
   });
 
-  it('sets the reading filter from its chip menu, in the URL', async () => {
+  it('sets the reading status and the favorites with a press, in the URL', async () => {
     const user = userEvent.setup();
     render('');
-    await user.click(screen.getByRole('button', { name: 'Reading' }));
-    await user.click(screen.getByRole('menuitemradio', { name: 'Read' }));
-    expect(new URLSearchParams(location.search).get('reading')).toBe('read');
+    await user.click(screen.getByRole('button', { name: 'Read' }));
+    await user.click(screen.getByRole('button', { name: 'Favorites' }));
+    expect(location.search).toBe('?reading=read&favorite=1');
+    expect(libraryQueryOf(new URLSearchParams(location.search)).favorite).toBe(true);
   });
 
   it('toggles "To complete" as a pressed chip', async () => {
