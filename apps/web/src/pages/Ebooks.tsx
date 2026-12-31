@@ -14,19 +14,20 @@ import { SidePanel } from '../components/dialog';
 import { Link } from '../components/link';
 import { SelectMenu } from '../components/menu';
 import { Notes } from '../components/notes';
+import { More } from '../components/more';
+import { PaperOrDigital } from '../components/paperDigital';
 import { useToast } from '../components/snackbar';
 import { BusyLabel, EmptyState, ErrorState, GridSkeleton, LoadingState } from '../components/states';
 import { Banner, Cover, Icon } from '../components/ui';
 import { fmtAgo, fmtBytes, fmtDate, langName } from '../lib/format';
 import { useListView } from '../lib/listView';
-import { invalidateEbooks, keys } from '../lib/queries';
+import { invalidateEbooks, keys, PAGING } from '../lib/queries';
 import { navigate, setParams, useLocation } from '../lib/router';
 import { useDocumentTitle } from '../lib/title';
 import { useI18n } from '../i18n';
 import { EbookCoverDialog, EbookForm, useEbookCover, useEbookMarks } from './EbookEdit';
 import { ConnectEbooks, useEbookSource } from './EbookFolder';
 
-const PAGE = 60;
 const pick = <T extends string>(options: readonly T[], value: string | null) =>
   options.find((o) => o === value);
 const set = (patch: Record<string, string | undefined>) => setParams(patch, { replace: true });
@@ -38,30 +39,6 @@ const NO_FILTERS = {
   hidden: undefined,
 };
 const clear = () => set(NO_FILTERS);
-
-/** The library's two sides: the books on paper and the ebooks. */
-export function PaperOrDigital({ digital }: { digital: boolean }) {
-  const { t } = useI18n();
-  const link = (to: string, label: string, on: boolean) => (
-    <a
-      href={to}
-      className={on ? 'on' : ''}
-      aria-current={on ? 'page' : undefined}
-      onClick={(e) => {
-        e.preventDefault();
-        navigate(to);
-      }}
-    >
-      {label}
-    </a>
-  );
-  return (
-    <nav className="seg paper-digital" aria-label={t('ebooks.paperOrDigital')}>
-      {link('/', t('ebooks.paper'), !digital)}
-      {link('/ebooks', t('ebooks.digital'), digital)}
-    </nav>
-  );
-}
 
 /** The electronic books of the owner's Google Drive folder. */
 export function Ebooks() {
@@ -204,12 +181,8 @@ function EbookList({ empty }: { empty: boolean }) {
   const mark = useEbookMarks();
   const list = useInfiniteQuery({
     queryKey: [...keys.ebooks, q],
-    queryFn: ({ pageParam }) => api.ebooks({ ...q, limit: PAGE, offset: pageParam }),
-    initialPageParam: 0,
-    getNextPageParam: (last, pages) => {
-      const loaded = pages.reduce((n, p) => n + p.items.length, 0);
-      return last.items.length && loaded < last.total ? loaded : undefined;
-    },
+    queryFn: ({ pageParam, signal }) => api.ebooks({ ...q, ...pageParam }, signal),
+    ...PAGING,
     placeholderData: keepPreviousData,
   });
   const facets = useQuery({
@@ -404,19 +377,7 @@ function EbookList({ empty }: { empty: boolean }) {
           </table>
         )
       )}
-      {list.hasNextPage && (
-        <div className="more">
-          <button
-            className="btn"
-            disabled={list.isFetchingNextPage}
-            onClick={() => void list.fetchNextPage()}
-          >
-            {list.isFetchingNextPage
-              ? t('common.loading')
-              : t('library.loadMore', { n: total - items.length })}
-          </button>
-        </div>
-      )}
+      <More list={list} label={t('library.loadMore', { n: total - items.length })} />
     </>
   );
 }

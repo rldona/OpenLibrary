@@ -21,6 +21,7 @@ import {
 } from '@openlibrary/contracts';
 import type * as C from '@openlibrary/contracts';
 import { getMeta, setMeta, type Db } from '../db/client.js';
+import { memoByData } from '../db/memo.js';
 import {
   assets,
   copies,
@@ -78,16 +79,25 @@ const toEdition = ({ deletedAt: _d, ...e }: EditionRow): EditionDTO => ({
  * `readingStatuses` query): reading if any session is, read if any was, otherwise pending. Every live
  * session of any copy of the work counts, retired copies and other editions included.
  */
-const WORK_READING_STATUS = `(SELECT CASE WHEN SUM(r.status = 'reading') > 0 THEN 'reading'
-  WHEN SUM(r.status = 'read') > 0 THEN 'read' ELSE 'pending' END
-  FROM reading_sessions r JOIN copies rc ON rc.id = r.copy_id JOIN editions re ON re.id = rc.edition_id
-  WHERE re.work_id = w.id AND r.deleted_at IS NULL AND rc.deleted_at IS NULL AND re.deleted_at IS NULL)`;
+const LIVE_READINGS = `FROM reading_sessions r JOIN copies rc ON rc.id = r.copy_id
+  JOIN editions re ON re.id = rc.edition_id
+  WHERE r.deleted_at IS NULL AND rc.deleted_at IS NULL AND re.deleted_at IS NULL`;
+const READING_STATUS = `CASE WHEN SUM(r.status = 'reading') > 0 THEN 'reading'
+  WHEN SUM(r.status = 'read') > 0 THEN 'read' ELSE 'pending' END`;
+const WORK_READING_STATUS = `(SELECT ${READING_STATUS} ${LIVE_READINGS} AND re.work_id = w.id)`;
+/** The same for every work at once, for filtering: works without readings are not in it. */
+const WORKS_BY_STATUS = `(SELECT re.work_id AS id, ${READING_STATUS} AS status ${LIVE_READINGS} GROUP BY re.work_id)`;
+
+/** Building one per comparison costs more than the comparison. */
+const byName = new Intl.Collator('es', { numeric: true });
 
 export class CatalogService {
   constructor(
     private readonly db: Db,
     private readonly now: Clock = () => new Date(),
-  ) {}
+  ) {
+    this.facets = memoByData(db, () => this.readFacets());
+  }
 
   private ts = () => this.now().toISOString();
 
@@ -296,15 +306,17 @@ export class CatalogService {
     const where: string[] = ['e.deleted_at IS NULL', 'w.deleted_at IS NULL'];
     const params: unknown[] = [];
 
-    let copyCond = "c.edition_id = e.id AND c.deleted_at IS NULL AND c.status = 'active'";
-    if (q.location === 'none') copyCond += ' AND c.location_id IS NULL';
+    const active = "c.deleted_at IS NULL AND c.status = 'active'";
+    // With a place, the search starts at its copies: a board has a few, the library has thousands.
+    const atPlace = (cond: string) =>
+      where.push(`e.id IN (SELECT c.edition_id FROM copies c WHERE ${active} AND ${cond})`);
+    if (q.location === 'none') atPlace('c.location_id IS NULL');
     else if (q.location) {
       if (!map.has(q.location)) throw badRequest('errors.locationNotFound');
       const ids = q.deep === false ? [q.location] : this.subtree(map, q.location);
-      copyCond += ` AND c.location_id IN (${ids.map(() => '?').join(',')})`;
+      atPlace(`c.location_id IN (${ids.map(() => '?').join(',')})`);
       params.push(...ids);
-    }
-    where.push(`EXISTS (SELECT 1 FROM copies c WHERE ${copyCond})`);
+    } else where.push(`EXISTS (SELECT 1 FROM copies c WHERE c.edition_id = e.id AND ${active})`);
     if (q.q) {
       const fts = ftsQuery(q.q);
       if (fts) {
@@ -321,8 +333,12 @@ export class CatalogService {
       params.push(q.language);
     }
     if (q.reading) {
-      where.push(`${WORK_READING_STATUS} = ?`);
-      params.push(q.reading);
+      if (q.reading === 'pending')
+        where.push(`w.id NOT IN (SELECT id FROM ${WORKS_BY_STATUS} WHERE status <> 'pending')`);
+      else {
+        where.push(`w.id IN (SELECT id FROM ${WORKS_BY_STATUS} WHERE status = ?)`);
+        params.push(q.reading);
+      }
     }
     if (q.provisional) where.push("e.metadata_status = 'provisional'");
     if (q.cover === 'none') where.push('e.cover_asset_id IS NULL');
@@ -332,29 +348,60 @@ export class CatalogService {
     }
     if (q.favorite === true) where.push('w.favorite = 1');
     else if (q.favorite === false) where.push('w.favorite = 0');
-    const from = `FROM editions e JOIN works w ON w.id = e.work_id WHERE ${where.join(' AND ')}`;
-    const lastAcq =
-      "(SELECT max(c2.acquired_on) FROM copies c2 WHERE c2.edition_id = e.id AND c2.deleted_at IS NULL AND c2.status = 'active')";
-    const rating = `(SELECT r.rating FROM reading_sessions r
-      JOIN copies rc ON rc.id = r.copy_id JOIN editions re ON re.id = rc.edition_id
-      WHERE re.work_id = w.id AND r.rating IS NOT NULL
-        AND r.deleted_at IS NULL AND rc.deleted_at IS NULL AND re.deleted_at IS NULL
-      ORDER BY r.created_at DESC, r.id DESC LIMIT 1)`;
-    const order = {
-      title: 'w.sort_title, e.published_year, e.id',
-      author: 'w.sort_author, w.sort_title, e.id',
-      acquired: `${lastAcq} IS NULL, ${lastAcq} DESC, w.sort_title, e.id`,
-      added: 'e.created_at DESC, e.id',
-      // Those without a rating last (SQLite puts nulls last in a descending order).
-      rating: 'rating DESC, w.sort_title, e.published_year, e.id',
-      location: 'w.sort_title, e.id',
-    }[q.sort];
+    const from = 'FROM editions e JOIN works w ON w.id = e.work_id';
+    const filter = `WHERE ${where.join(' AND ')}`;
+    // What an order needs besides the columns of the book, for all of them at once.
+    const lastAcquired = `LEFT JOIN (SELECT edition_id, max(acquired_on) AS last_on FROM copies
+      WHERE deleted_at IS NULL AND status = 'active' GROUP BY edition_id) la ON la.edition_id = e.id`;
+    const ratings = `LEFT JOIN (SELECT re.work_id, r.rating,
+      row_number() OVER (PARTITION BY re.work_id ORDER BY r.created_at DESC, r.id DESC) AS nth
+      ${LIVE_READINGS} AND r.rating IS NOT NULL) rt ON rt.work_id = w.id AND rt.nth = 1`;
+    // SQLite puts nulls last in a descending order: those without a date or a rating.
+    const [order, join] = (
+      {
+        title: ['w.sort_title, e.published_year, e.id', ''],
+        author: ['w.sort_author, w.sort_title, e.id', ''],
+        acquired: ['la.last_on DESC, w.sort_title, e.id', lastAcquired],
+        added: ['e.created_at DESC, e.id', ''],
+        rating: ['rt.rating DESC, w.sort_title, e.published_year, e.id', ratings],
+        location: ['w.sort_title, e.id', ''],
+      } as const
+    )[q.sort];
 
-    const total = (client.prepare(`SELECT count(*) AS n ${from}`).get(...params) as { n: number }).n;
-    const select = `SELECT e.id AS editionId, e.work_id AS workId, coalesce(e.title, w.title) AS title,
-      coalesce(e.subtitle, w.subtitle) AS subtitle, w.authors, w.subjects, e.publisher, e.published_year AS publishedYear,
-      e.language, e.isbn13, e.cover_asset_id AS coverAssetId, e.metadata_status AS metadataStatus,
-      e.pages, ${WORK_READING_STATUS} AS readingStatus, w.favorite AS favorite, ${rating} AS rating ${from} ORDER BY ${order}`;
+    const total = (client.prepare(`SELECT count(*) AS n ${from} ${filter}`).get(...params) as { n: number })
+      .n;
+    // First which books are on the page, then their data: the subqueries only run for those.
+    const ids = `SELECT e.id ${from} ${join} ${filter} ORDER BY ${order}`;
+    let edIds: string[];
+    if (q.sort === 'location') {
+      // Sorting by the first location's path is done in memory (paths are not stored in SQL).
+      const all = client
+        .prepare(ids)
+        .pluck()
+        .all(...params) as string[];
+      const pathKeys = new Map<string, string>();
+      for (const id of map.keys()) pathKeys.set(id, fold(this.pathOf(map, id).join(' / ')));
+      const firstLoc = new Map<string, string>();
+      for (const c of client
+        .prepare(
+          "SELECT edition_id AS e, location_id AS l FROM copies WHERE deleted_at IS NULL AND status = 'active'",
+        )
+        .all() as { e: string; l: string | null }[]) {
+        const key = (c.l && pathKeys.get(c.l)) || '￿';
+        const prev = firstLoc.get(c.e);
+        if (prev === undefined || key < prev) firstLoc.set(c.e, key);
+      }
+      edIds = all
+        .map((id, i) => ({ id, i, k: firstLoc.get(id) ?? '￿' }))
+        .sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i))
+        .slice(q.offset, q.offset + q.limit)
+        .map((x) => x.id);
+    } else {
+      edIds = client
+        .prepare(`${ids} LIMIT ? OFFSET ?`)
+        .pluck()
+        .all(...params, q.limit, q.offset) as string[];
+    }
 
     type Row = Omit<
       LibraryItem,
@@ -365,30 +412,22 @@ export class CatalogService {
       favorite: number;
       rating: number | null;
     };
-    let rows: Row[];
-    if (q.sort === 'location') {
-      // Sorting by the first location's path is done in memory (paths are not stored in SQL).
-      const all = client.prepare(select).all(...params) as Row[];
-      const firstLoc = new Map<string, string>();
-      for (const c of client
-        .prepare(
-          "SELECT edition_id AS e, location_id AS l FROM copies WHERE deleted_at IS NULL AND status = 'active'",
-        )
-        .all() as { e: string; l: string | null }[]) {
-        const key = c.l ? fold(this.pathOf(map, c.l).join(' / ')) : '￿';
-        const prev = firstLoc.get(c.e);
-        if (prev === undefined || key < prev) firstLoc.set(c.e, key);
-      }
-      rows = all
-        .map((r, i) => ({ r, i, k: firstLoc.get(r.editionId) ?? '￿' }))
-        .sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i))
-        .slice(q.offset, q.offset + q.limit)
-        .map((x) => x.r);
-    } else {
-      rows = client.prepare(`${select} LIMIT ? OFFSET ?`).all(...params, q.limit, q.offset) as Row[];
-    }
-
-    const edIds = rows.map((r) => r.editionId);
+    const found = new Map(
+      (
+        client
+          .prepare(
+            `SELECT e.id AS editionId, e.work_id AS workId, coalesce(e.title, w.title) AS title,
+              coalesce(e.subtitle, w.subtitle) AS subtitle, w.authors, w.subjects, e.publisher,
+              e.published_year AS publishedYear, e.language, e.isbn13, e.cover_asset_id AS coverAssetId,
+              e.metadata_status AS metadataStatus, e.pages, ${WORK_READING_STATUS} AS readingStatus,
+              w.favorite AS favorite, (SELECT r.rating ${LIVE_READINGS} AND re.work_id = w.id
+                AND r.rating IS NOT NULL ORDER BY r.created_at DESC, r.id DESC LIMIT 1) AS rating
+             ${from} WHERE e.id IN (${edIds.map(() => '?').join(',')})`,
+          )
+          .all(...edIds) as Row[]
+      ).map((r) => [r.editionId, r]),
+    );
+    const rows = edIds.map((id) => found.get(id)!);
     const workIds = [...new Set(rows.map((r) => r.workId))];
     const ph = (n: number) => Array(n).fill('?').join(',');
     const cs = edIds.length
@@ -446,7 +485,10 @@ export class CatalogService {
     return { items, total, tookMs: Math.round((performance.now() - t0) * 10) / 10 };
   }
 
-  facets(): LibraryFacets {
+  /** Kept until the next change: the web asks for them on every visit to the library. */
+  readonly facets: () => LibraryFacets;
+
+  private readFacets(): LibraryFacets {
     const client = this.db.$client;
     const owned = `FROM editions e JOIN works w ON w.id = e.work_id WHERE e.deleted_at IS NULL AND w.deleted_at IS NULL
       AND EXISTS (SELECT 1 FROM copies c WHERE c.edition_id = e.id AND c.deleted_at IS NULL AND c.status = 'active')`;
@@ -850,7 +892,7 @@ export class CatalogService {
       }
     }
     const items: LocationDTO[] = [...map.values()]
-      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'es', { numeric: true }))
+      .sort((a, b) => a.sortOrder - b.sortOrder || byName.compare(a.name, b.name))
       .map(({ deletedAt: _d, ...l }) => ({
         ...l,
         copyCount: deep.get(l.id) ?? 0,

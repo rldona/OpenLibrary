@@ -17,7 +17,7 @@ import { useI18n } from '../i18n';
 import { Cover, Icon } from './ui';
 
 export const SEARCH_RESULTS = 6;
-const DEBOUNCE_MS = 250;
+const DEBOUNCE_MS = 150;
 
 type Option = { kind: 'recent'; q: string } | { kind: 'book'; item: LibraryItem };
 
@@ -84,7 +84,7 @@ export function SearchBox({
   const typed = text.trim();
   const results = useQuery({
     queryKey: [...keys.library, 'search', debounced],
-    queryFn: () => api.library({ q: debounced, limit: SEARCH_RESULTS }),
+    queryFn: ({ signal }) => api.library({ q: debounced, limit: SEARCH_RESULTS }, signal),
     enabled: scope === 'library' && debounced !== '',
     placeholderData: keepPreviousData,
   });

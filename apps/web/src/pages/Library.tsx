@@ -1,21 +1,25 @@
+import { memo } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { formatIsbn, type LibraryItem } from '@openlibrary/contracts/client';
-import { api, errorText } from '../api';
+import { api } from '../api';
+import { More } from '../components/more';
+import { PaperOrDigital } from '../components/paperDigital';
 import { SpineWall } from '../components/spines';
 import { Cover, Icon } from '../components/ui';
-import { useToast } from '../components/snackbar';
 import { EmptyState, ErrorState, GridSkeleton, Spinner, useDelayed } from '../components/states';
+import { useSetFavorite } from '../lib/favorite';
 import { fmtDate } from '../lib/format';
-import { keys, shortPath, useInvalidate, useLocations } from '../lib/queries';
+import { useBookIntent } from '../lib/prefetch';
+import { keys, PAGING, shortPath, useLocations } from '../lib/queries';
 import { useListView, type ListView } from '../lib/listView';
 import { openBook, useLocation } from '../lib/router';
 import { clearFilters, isFiltered, LibraryFilters, libraryQueryOf } from './LibraryFilters';
 import { LibraryNow } from './LibraryNow';
-import { PaperOrDigital } from './Ebooks';
 import { Welcome } from './Welcome';
 import { useI18n } from '../i18n';
 
-const PAGE = 60;
+/** Covers of the first screen: they do not wait for the page to be laid out, as the rest do. */
+const EAGER = 8;
 
 const VIEWS: readonly ListView[] = ['grid', 'spines', 'table'];
 const VIEW_LABELS = {
@@ -26,8 +30,7 @@ const VIEW_LABELS = {
 
 export function Library({ onAdd }: { onAdd: () => void }) {
   const { t } = useI18n();
-  const toast = useToast();
-  const invalidate = useInvalidate();
+  const setFavorite = useSetFavorite();
   const { params } = useLocation();
   const q = libraryQueryOf(params);
   const [view, setView] = useListView('library', 'grid', VIEWS);
@@ -35,12 +38,8 @@ export function Library({ onAdd }: { onAdd: () => void }) {
 
   const lib = useInfiniteQuery({
     queryKey: [...keys.library, q],
-    queryFn: ({ pageParam }) => api.library({ ...q, limit: PAGE, offset: pageParam }),
-    initialPageParam: 0,
-    getNextPageParam: (last, pages) => {
-      const loaded = pages.reduce((n, p) => n + p.items.length, 0);
-      return loaded < last.total ? loaded : undefined;
-    },
+    queryFn: ({ pageParam, signal }) => api.library({ ...q, ...pageParam }, signal),
+    ...PAGING,
     placeholderData: (prev) => prev,
   });
   const items = lib.data?.pages.flatMap((p) => p.items) ?? [];
@@ -52,15 +51,6 @@ export function Library({ onAdd }: { onAdd: () => void }) {
   const pathOf = (c: LibraryItem['copies'][number]) =>
     c.locationId ? shortPath(c.locationPath, locs.data) : t('copy.noLocation');
   const onlyFavorites = !!q.favorite && !isFiltered({ ...q, favorite: undefined });
-
-  async function toggleFavorite(it: LibraryItem) {
-    try {
-      await api.setFavorite(it.workId, !it.favorite);
-      invalidate();
-    } catch (e) {
-      toast(errorText(e, t), { kind: 'error' });
-    }
-  }
 
   const summary = [
     t(
@@ -140,56 +130,14 @@ export function Library({ onAdd }: { onAdd: () => void }) {
       {view === 'spines' && items.length > 0 && <SpineWall items={items} busy={refiltering} />}
       {view === 'grid' && (
         <div className={`grid ${refiltering ? 'stale' : ''}`} aria-busy={refiltering}>
-          {items.map((it) => (
-            <div key={it.editionId} className="card">
-              <div className={`cover-wrap ${it.readingStatus === 'reading' ? 'ribbon' : ''}`}>
-                <button
-                  type="button"
-                  className="cover-open"
-                  onClick={() => openBook(it.workId, it.editionId)}
-                  aria-label={it.title}
-                >
-                  <Cover
-                    assetId={it.coverAssetId}
-                    title={it.title}
-                    authors={it.authors}
-                    provisional={it.metadataStatus === 'provisional'}
-                    seed={it.editionId}
-                  />
-                </button>
-                {it.rating != null && (
-                  <span className="rating-flap" title={t('reading.rating')}>
-                    ★ {it.rating}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  className={`favorite ${it.favorite ? 'on' : ''}`}
-                  aria-pressed={it.favorite}
-                  aria-label={t(it.favorite ? 'favorites.remove' : 'favorites.add')}
-                  onClick={() => void toggleFavorite(it)}
-                >
-                  <Icon name="heart" size={16} />
-                </button>
-              </div>
-              <button type="button" className="card-text" onClick={() => openBook(it.workId, it.editionId)}>
-                <div className="t">{it.title}</div>
-                <div className="a">{it.authors.join(', ') || ' '}</div>
-                <div className="x">
-                  {it.copies.length > 1 && <span className="badge">×{it.copies.length}</span>}
-                  {it.editionCount > 1 && (
-                    <span className="badge">{t('library.editions.other', { n: it.editionCount })}</span>
-                  )}
-                  {it.metadataStatus === 'provisional' && (
-                    <span className="badge warn">{t('book.provisional')}</span>
-                  )}
-                </div>
-                <div className="w">
-                  <Icon name="pin" size={13} />
-                  <span>{it.copies[0] ? pathOf(it.copies[0]) : ''}</span>
-                </div>
-              </button>
-            </div>
+          {items.map((it, i) => (
+            <Card
+              key={it.editionId}
+              item={it}
+              place={it.copies[0] ? pathOf(it.copies[0]) : ''}
+              eager={i < EAGER}
+              onFavorite={setFavorite}
+            />
           ))}
         </div>
       )}
@@ -209,61 +157,12 @@ export function Library({ onAdd }: { onAdd: () => void }) {
           </thead>
           <tbody>
             {items.map((it) => (
-              // The title is the row's control (a button: Enter and Space); clicking anywhere else on the
-              // row does the same for the mouse.
-              <tr key={it.editionId} onClick={() => openBook(it.workId, it.editionId)}>
-                <td className="mini">
-                  <Cover
-                    assetId={it.coverAssetId}
-                    title={it.title}
-                    authors={it.authors}
-                    seed={it.editionId}
-                    decorative
-                  />
-                </td>
-                <td>
-                  <div className="title-line">
-                    <button
-                      type="button"
-                      className="linklike"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openBook(it.workId, it.editionId);
-                      }}
-                    >
-                      <b>{it.title}</b>
-                    </button>
-                    <button
-                      type="button"
-                      className={`favorite inline ${it.favorite ? 'on' : ''}`}
-                      aria-pressed={it.favorite}
-                      aria-label={t(it.favorite ? 'favorites.remove' : 'favorites.add')}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void toggleFavorite(it);
-                      }}
-                    >
-                      <Icon name="heart" size={15} />
-                    </button>
-                  </div>
-                  <div className="authors">{it.authors.join(', ')}</div>
-                </td>
-                <td className="rating-cell">{it.rating != null ? `★ ${it.rating}` : '—'}</td>
-                <td>
-                  {it.publisher ?? '—'}
-                  {it.publishedYear ? ` · ${it.publishedYear}` : ''}
-                </td>
-                <td className="mono">
-                  {it.isbn13 ? formatIsbn(it.isbn13) : <span className="muted">{t('book.noIsbn')}</span>}
-                </td>
-                <td>{it.copies.length}</td>
-                <td>
-                  {[...new Set(it.copies.map(pathOf))].map((p) => (
-                    <div key={p}>{p}</div>
-                  ))}
-                </td>
-                <td className="muted">{fmtDate(it.lastAcquiredOn)}</td>
-              </tr>
+              <Row
+                key={it.editionId}
+                item={it}
+                places={[...new Set(it.copies.map(pathOf))].join('\n')}
+                onFavorite={setFavorite}
+              />
             ))}
           </tbody>
         </table>
@@ -277,15 +176,7 @@ export function Library({ onAdd }: { onAdd: () => void }) {
           onRetry={() => void lib.refetch()}
         />
       )}
-      {lib.hasNextPage && (
-        <div className="more">
-          <button className="btn" disabled={lib.isFetchingNextPage} onClick={() => void lib.fetchNextPage()}>
-            {lib.isFetchingNextPage
-              ? t('common.loading')
-              : t('library.loadMore', { n: total - items.length })}
-          </button>
-        </div>
-      )}
+      <More list={lib} label={t('library.loadMore', { n: total - items.length })} />
     </>
   );
 }
@@ -305,3 +196,148 @@ function Refreshing() {
     </span>
   );
 }
+
+type OnFavorite = (workId: string, favorite: boolean) => Promise<void>;
+
+/** Drawn again only when its book changes: opening one, or a new page, leaves the hundreds on screen alone. */
+const Card = memo(function Card({
+  item: it,
+  place,
+  eager,
+  onFavorite,
+}: {
+  item: LibraryItem;
+  place: string;
+  eager: boolean;
+  onFavorite: OnFavorite;
+}) {
+  const { t } = useI18n();
+  const intent = useBookIntent(it);
+  return (
+    <div className="card">
+      <div className={`cover-wrap ${it.readingStatus === 'reading' ? 'ribbon' : ''}`}>
+        <button
+          type="button"
+          className="cover-open"
+          onClick={() => openBook(it.workId, it.editionId)}
+          {...intent}
+          aria-label={it.title}
+        >
+          <Cover
+            assetId={it.coverAssetId}
+            title={it.title}
+            authors={it.authors}
+            provisional={it.metadataStatus === 'provisional'}
+            seed={it.editionId}
+            eager={eager}
+          />
+        </button>
+        {it.rating != null && (
+          <span className="rating-flap" title={t('reading.rating')}>
+            ★ {it.rating}
+          </span>
+        )}
+        <button
+          type="button"
+          className={`favorite ${it.favorite ? 'on' : ''}`}
+          aria-pressed={it.favorite}
+          aria-label={t(it.favorite ? 'favorites.remove' : 'favorites.add')}
+          onClick={() => void onFavorite(it.workId, !it.favorite)}
+        >
+          <Icon name="heart" size={16} />
+        </button>
+      </div>
+      <button
+        type="button"
+        className="card-text"
+        onClick={() => openBook(it.workId, it.editionId)}
+        {...intent}
+      >
+        <div className="t">{it.title}</div>
+        <div className="a">{it.authors.join(', ') || ' '}</div>
+        <div className="x">
+          {it.copies.length > 1 && <span className="badge">×{it.copies.length}</span>}
+          {it.editionCount > 1 && (
+            <span className="badge">{t('library.editions.other', { n: it.editionCount })}</span>
+          )}
+          {it.metadataStatus === 'provisional' && <span className="badge warn">{t('book.provisional')}</span>}
+        </div>
+        <div className="w">
+          <Icon name="pin" size={13} />
+          <span>{place}</span>
+        </div>
+      </button>
+    </div>
+  );
+});
+
+// The title is the row's control (a button: Enter and Space); clicking anywhere else on the
+// row does the same for the mouse.
+const Row = memo(function Row({
+  item: it,
+  places,
+  onFavorite,
+}: {
+  item: LibraryItem;
+  /** One per line: a list would be another one each time. */
+  places: string;
+  onFavorite: OnFavorite;
+}) {
+  const { t } = useI18n();
+  const intent = useBookIntent(it);
+  return (
+    <tr {...intent} onClick={() => openBook(it.workId, it.editionId)}>
+      <td className="mini">
+        <Cover
+          assetId={it.coverAssetId}
+          title={it.title}
+          authors={it.authors}
+          seed={it.editionId}
+          decorative
+        />
+      </td>
+      <td>
+        <div className="title-line">
+          <button
+            type="button"
+            className="linklike"
+            onClick={(e) => {
+              e.stopPropagation();
+              openBook(it.workId, it.editionId);
+            }}
+          >
+            <b>{it.title}</b>
+          </button>
+          <button
+            type="button"
+            className={`favorite inline ${it.favorite ? 'on' : ''}`}
+            aria-pressed={it.favorite}
+            aria-label={t(it.favorite ? 'favorites.remove' : 'favorites.add')}
+            onClick={(e) => {
+              e.stopPropagation();
+              void onFavorite(it.workId, !it.favorite);
+            }}
+          >
+            <Icon name="heart" size={15} />
+          </button>
+        </div>
+        <div className="authors">{it.authors.join(', ')}</div>
+      </td>
+      <td className="rating-cell">{it.rating != null ? `★ ${it.rating}` : '—'}</td>
+      <td>
+        {it.publisher ?? '—'}
+        {it.publishedYear ? ` · ${it.publishedYear}` : ''}
+      </td>
+      <td className="mono">
+        {it.isbn13 ? formatIsbn(it.isbn13) : <span className="muted">{t('book.noIsbn')}</span>}
+      </td>
+      <td>{it.copies.length}</td>
+      <td>
+        {places.split('\n').map((p) => (
+          <div key={p}>{p}</div>
+        ))}
+      </td>
+      <td className="muted">{fmtDate(it.lastAcquiredOn)}</td>
+    </tr>
+  );
+});

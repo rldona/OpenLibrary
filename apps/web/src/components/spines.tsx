@@ -1,5 +1,7 @@
 /** Books seen from their spine, standing on the boards of a bookcase. */
 import type { LibraryItem } from '@openlibrary/contracts/client';
+import { memo } from 'react';
+import { useBookIntent } from '../lib/prefetch';
 import { openBook } from '../lib/router';
 import { useI18n } from '../i18n';
 import { bookLook } from './ui';
@@ -8,7 +10,8 @@ import { bookLook } from './ui';
 export const spineWidth = (pages: number | null) =>
   pages ? Math.max(30, Math.min(104, Math.round(pages * 0.075))) : 34;
 
-type SpineItem = Pick<LibraryItem, 'workId' | 'editionId' | 'title' | 'authors' | 'pages' | 'readingStatus'>;
+type SpineItem = Pick<LibraryItem, 'workId' | 'editionId' | 'title' | 'authors' | 'pages' | 'readingStatus'> &
+  Partial<Pick<LibraryItem, 'copies'>>;
 
 /** The author as a spine shows it: only the surname, when both fit. */
 function spineAuthor(it: SpineItem) {
@@ -17,8 +20,9 @@ function spineAuthor(it: SpineItem) {
 }
 
 /** `current`: the book whose page this is, pulled out from the board. */
-export function Spine({ item, current = false }: { item: SpineItem; current?: boolean }) {
+export const Spine = memo(function Spine({ item, current = false }: { item: SpineItem; current?: boolean }) {
   const { t } = useI18n();
+  const intent = useBookIntent(item);
   const { cloth, ink, h } = bookLook(item.title, item.editionId);
   const reading = item.readingStatus === 'reading';
   const label = [item.title, item.authors.join(', '), reading && t('reading.status.reading')]
@@ -33,6 +37,7 @@ export function Spine({ item, current = false }: { item: SpineItem; current?: bo
       aria-label={label}
       title={label}
       onClick={() => openBook(item.workId, item.editionId)}
+      {...intent}
     >
       <span>
         <b>{item.title}</b>
@@ -40,7 +45,7 @@ export function Spine({ item, current = false }: { item: SpineItem; current?: bo
       </span>
     </button>
   );
-}
+});
 
 export function SpineWall({ items, busy }: { items: LibraryItem[]; busy?: boolean }) {
   return (

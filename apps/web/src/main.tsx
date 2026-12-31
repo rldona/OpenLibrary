@@ -13,6 +13,8 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
+      // Going back to a view of a while ago shows it at once, while it is asked for again.
+      gcTime: 30 * 60_000,
       refetchOnWindowFocus: true,
       // Do not retry client errors (401, 404…): only network/server failures.
       retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status < 500),

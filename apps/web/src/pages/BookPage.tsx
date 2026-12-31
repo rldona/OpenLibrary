@@ -2,12 +2,14 @@
  * The page of a book (?book=<work>&ed=<edition>), over the view it was opened from: its cover and title with
  * the reading status, where it stands among its neighbours, its quotes, and its record.
  */
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import {
   formatIsbn,
   type CopyDTO,
   type EditionDTO,
+  type LibraryItem,
+  type LibraryPage,
   type WorkDetail,
   type WorkDTO,
 } from '@openlibrary/contracts/client';
@@ -20,9 +22,17 @@ import { useToast } from '../components/snackbar';
 import { Spine } from '../components/spines';
 import { ErrorState, LoadingState } from '../components/states';
 import { bookLook, Cover, Icon } from '../components/ui';
+import { useSetFavorite } from '../lib/favorite';
 import { fmtDate, fmtList, fmtPrice, langName } from '../lib/format';
-import { ON_BOARD } from '../lib/places';
-import { keys, shortPath, useDigital, useInvalidate, useLocations, useWork } from '../lib/queries';
+import {
+  boardQuery,
+  keys,
+  shortPath,
+  useDigital,
+  useInvalidate,
+  useLocations,
+  useWork,
+} from '../lib/queries';
 import { closeBook, navigate, openBook, setParams, useLocation } from '../lib/router';
 import { useDocumentTitle } from '../lib/title';
 import { useCoverTone } from '../lib/tone';
@@ -45,7 +55,8 @@ export function BookPage({ backTo, ...actions }: BookActions & { backTo: string 
   const { t } = useI18n();
   const workId = params.get('book');
   const work = useWork(workId);
-  useDocumentTitle(work.data?.work.title, 1);
+  const listed = useListed(workId, params.get('ed'));
+  useDocumentTitle(work.data?.work.title ?? listed?.title, 1);
   if (work.data?.editions.length)
     return (
       <Book
@@ -56,6 +67,7 @@ export function BookPage({ backTo, ...actions }: BookActions & { backTo: string 
         actions={actions}
       />
     );
+  if (listed && !work.isError) return <Preview item={listed} backTo={backTo} />;
   return (
     <div className="view">
       <BackButton to={backTo} />
@@ -64,6 +76,64 @@ export function BookPage({ backTo, ...actions }: BookActions & { backTo: string 
       ) : (
         <LoadingState label={t('drawer.label')} />
       )}
+    </div>
+  );
+}
+
+/** The book as a list already loaded has it, if any. */
+function useListed(workId: string | null, editionId: string | null): LibraryItem | undefined {
+  const qc = useQueryClient();
+  return useMemo(() => {
+    if (!workId) return undefined;
+    const lists = qc.getQueriesData<LibraryPage | InfiniteData<LibraryPage>>({ queryKey: keys.library });
+    const found = lists
+      .flatMap(([, d]) => (!d ? [] : 'pages' in d ? d.pages : [d]))
+      .flatMap((p) => p.items.filter((it) => it.workId === workId));
+    return found.find((it) => it.editionId === editionId) ?? (editionId ? undefined : found[0]);
+  }, [qc, workId, editionId]);
+}
+
+/** The top of the page with what the list knows, while the rest arrives: opening a book answers at once. */
+function Preview({ item, backTo }: { item: LibraryItem; backTo: string }) {
+  const tone = useCoverTone(item.coverAssetId ? coverUrl(item.coverAssetId) : null);
+  const look = bookLook(item.title, item.editionId);
+  const [cloth, ink] = item.coverAssetId ? [tone, '#ffffff'] : [look.cloth, look.ink];
+  return (
+    <div aria-busy>
+      <div className="book-hero" style={{ '--cloth': cloth, '--cover-ink': ink } as React.CSSProperties}>
+        <div className="book-in">
+          <div className="book-bar">
+            <BackButton to={backTo} />
+          </div>
+          <div className="book-top">
+            <div className={`book-cover ${item.readingStatus === 'reading' ? 'ribbon' : ''}`}>
+              <Cover
+                assetId={item.coverAssetId}
+                title={item.title}
+                authors={item.authors}
+                provisional={item.metadataStatus === 'provisional'}
+                seed={item.editionId}
+                decorative
+                eager
+              />
+            </div>
+            <div className="book-title">
+              <h1>{item.title}</h1>
+              {item.subtitle && <p className="book-subtitle">{item.subtitle}</p>}
+              <p className="book-authors">{item.authors.join(', ')}</p>
+              {item.subjects.length > 0 && (
+                <p className="book-subjects">
+                  {item.subjects.map((subject) => (
+                    <span key={subject}>{subject}</span>
+                  ))}
+                </p>
+              )}
+            </div>
+            <div className="book-reading waiting" />
+          </div>
+        </div>
+      </div>
+      <LoadingState />
     </div>
   );
 }
@@ -92,6 +162,7 @@ function Book({
   const digital = useDigital(work.id);
   const toast = useToast();
   const invalidate = useInvalidate();
+  const setFavorite = useSetFavorite();
   const id = useId();
   const [deleting, setDeleting] = useState(false);
   const [changingCover, setChangingCover] = useState(false);
@@ -130,14 +201,6 @@ function Book({
     !ed.language && t('bookPage.missing.language'),
   ].filter((x): x is string => !!x);
 
-  async function toggleFavorite() {
-    try {
-      invalidate(await api.setFavorite(work.id, !work.favorite));
-    } catch (e) {
-      toast(errorText(e, t), { kind: 'error' });
-    }
-  }
-
   async function reactivate(c: CopyDTO) {
     try {
       invalidate(await api.patchCopy(c.id, { baseVersion: c.version, fields: { status: 'active' } }));
@@ -170,7 +233,7 @@ function Book({
             <button
               type="button"
               className={`btn ${work.favorite ? 'loved' : ''}`}
-              onClick={() => void toggleFavorite()}
+              onClick={() => void setFavorite(work.id, !work.favorite)}
             >
               <Icon name="heart" size={16} /> {t(work.favorite ? 'favorites.remove' : 'favorites.add')}
             </button>
@@ -439,11 +502,7 @@ function Copies({
 function Shelf({ data, ed, locationId }: { data: WorkDetail; ed: EditionDTO; locationId: string }) {
   const { t } = useI18n();
   const row = useRef<HTMLDivElement>(null);
-  // As the locations page asks for it, so both share the answer.
-  const list = useQuery({
-    queryKey: [...keys.library, 'board', locationId],
-    queryFn: () => api.library({ location: locationId, deep: false, sort: 'author', limit: ON_BOARD }),
-  });
+  const list = useQuery(boardQuery(locationId));
   const items = list.data?.items;
   useEffect(() => {
     const me = row.current?.querySelector<HTMLElement>('[aria-current]');

@@ -45,7 +45,7 @@ import { describe } from './describe.js';
 import { EbooksDrive, type RemoteFile } from './drive.js';
 import { formatOf, groupFiles } from './group.js';
 import { findOpenReader, markOf, readCover } from './openreader.js';
-import { paperBooks, paperIndex } from './paper.js';
+import { paperOf } from './paper.js';
 import { aboutTheFile, isReadable, readFile, storePicture, type ReadResult } from './reader.js';
 
 const MINUTE = 60_000;
@@ -117,6 +117,7 @@ export class EbooksService {
   private coversMark: string | null = null;
   private timer: NodeJS.Timeout | null = null;
   private stopped = false;
+  private readonly paper: ReturnType<typeof paperOf>;
 
   constructor(
     private readonly db: Db,
@@ -131,6 +132,7 @@ export class EbooksService {
     sleep?: (ms: number) => Promise<void>,
   ) {
     this.drive = account ? new EbooksDrive(fetchImpl, account, now, sleep) : null;
+    this.paper = paperOf(db);
   }
 
   // ---------- The folder ----------
@@ -796,8 +798,11 @@ export class EbooksService {
   list(q: z.output<typeof EbookQuery>): EbookPage {
     const terms = fold(q.q).match(/[\p{L}\p{N}]+/gu) ?? [];
     const author = q.author && fold(q.author);
-    const paper = paperIndex(paperBooks(this.db));
-    const items = this.visible().filter((b) => {
+    const books = this.visible();
+    // Most libraries have no ebooks, and every book page asks here.
+    if (!books.length) return { items: [], total: 0 };
+    const paper = this.paper();
+    const items = books.filter((b) => {
       if (b.hidden !== q.hidden) return false;
       if (q.favorite !== undefined && b.favorite !== q.favorite) return false;
       if (q.kind && !b.formats.some((f) => f.kind === q.kind)) return false;
@@ -828,7 +833,7 @@ export class EbooksService {
 
   get(id: string): EbookDTO {
     const b = this.row(id);
-    return toDTO(b, paperIndex(paperBooks(this.db))(b));
+    return toDTO(b, this.paper()(b));
   }
 
   facets(hidden = false): EbookFacets {

@@ -3,13 +3,13 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { COVER_FILTERS, type CoverFilter, type LibraryItem } from '@openlibrary/contracts/client';
 import { api } from '../api';
 import { ChangeCoverDialog } from '../components/coverSearch';
+import { More } from '../components/more';
 import { EmptyState, ErrorState, GridSkeleton } from '../components/states';
 import { Cover, Icon } from '../components/ui';
-import { keys } from '../lib/queries';
+import { keys, PAGING } from '../lib/queries';
 import { setParams, useLocation } from '../lib/router';
 import { useI18n } from '../i18n';
 
-const PAGE = 60;
 const FILTERS = [...COVER_FILTERS, 'all'] as const;
 
 /** The filter from the URL (`show`): books without a cover unless it says otherwise. */
@@ -27,12 +27,8 @@ export function Covers() {
 
   const lib = useInfiniteQuery({
     queryKey: [...keys.library, 'covers', { q, cover }],
-    queryFn: ({ pageParam }) => api.library({ q, cover, limit: PAGE, offset: pageParam }),
-    initialPageParam: 0,
-    getNextPageParam: (last, pages) => {
-      const loaded = pages.reduce((n, p) => n + p.items.length, 0);
-      return loaded < last.total ? loaded : undefined;
-    },
+    queryFn: ({ pageParam, signal }) => api.library({ q, cover, ...pageParam }, signal),
+    ...PAGING,
   });
   const items = lib.data?.pages.flatMap((p) => p.items) ?? [];
   const total = lib.data?.pages[0]?.total ?? 0;
@@ -107,15 +103,7 @@ export function Covers() {
           </button>
         ))}
       </div>
-      {lib.hasNextPage && (
-        <div className="more">
-          <button className="btn" disabled={lib.isFetchingNextPage} onClick={() => void lib.fetchNextPage()}>
-            {lib.isFetchingNextPage
-              ? t('common.loading')
-              : t('library.loadMore', { n: total - items.length })}
-          </button>
-        </div>
-      )}
+      <More list={lib} label={t('library.loadMore', { n: total - items.length })} />
       {changing && <ChangeCoverDialog book={changing} onClose={() => setChanging(null)} />}
     </>
   );

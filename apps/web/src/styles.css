@@ -1058,6 +1058,11 @@ main {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
+/* An empty frame the size it had, while its figures arrive. */
+.now.waiting {
+  background: none;
+  border-color: transparent;
+}
 .now > * {
   padding: var(--space-5) var(--space-6);
 }
@@ -1229,6 +1234,15 @@ main {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
   border-radius: 0.286rem;
+}
+/* A long list only lays out and paints the books near the window. The margin is for the shadows and the
+   focus ring, which would be cut otherwise: a browser without it draws everything. */
+@supports (overflow-clip-margin: 1px) {
+  .grid .card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 22rem;
+    overflow-clip-margin: 24px;
+  }
 }
 /* The score, in the cover's top-right corner. */
 .rating-flap {
@@ -1658,6 +1672,15 @@ dialog[open]::backdrop {
 }
 .book:focus {
   outline: none;
+}
+/* Moving between views: opacity alone, which the browser animates without laying the page out again. */
+.view,
+.book {
+  animation: fade-in var(--motion-duration-short2) var(--motion-easing-standard);
+}
+/* Where the reading status will be, so it does not push the page when it arrives. */
+.book-reading.waiting {
+  min-height: var(--target-min);
 }
 .book-in {
   max-width: 84rem;
@@ -2278,6 +2301,8 @@ legend {
   display: flex;
 }
 .board-books {
+  /* The height is fixed, so the spines of a board far from the window need not be laid out. */
+  content-visibility: auto;
   display: flex;
   align-items: flex-end;
   height: 218px;
