@@ -1,45 +1,45 @@
 /*
- * The web's theme: green boards, paper and a red reading ribbon, on Material 3's colour roles (the Android
- * app still has its own values). test/contrast.test.ts checks their WCAG contrast.
+ * Material 3 colour roles, the same values as the Android theme (apps/android/.../ui/theme/Theme.kt), plus
+ * the wooden boards and the red reading ribbon. test/contrast.test.ts checks their WCAG contrast.
  * The older names (--bg, --panel, --ink…) are aliases of these roles.
  */
 :root {
-  --primary: #0e5a43;
+  --primary: #8a3b12;
   --on-primary: #ffffff;
-  --primary-container: #d8e6df;
-  --on-primary-container: #0e5a43;
-  --inverse-primary: #86d3b3;
-  --secondary: #52605a;
-  --on-secondary: #ffffff;
-  --secondary-container: #d8e6df;
-  --on-secondary-container: #0e5a43;
-  --tertiary: #7a5200;
-  --on-tertiary: #ffffff;
-  --tertiary-container: #f6e9c9;
-  --on-tertiary-container: #7a5200;
-  --background: #ecefed;
-  --on-background: #15211c;
-  --surface: #ffffff;
-  --on-surface: #15211c;
-  --surface-variant: #e3e9e6;
-  --on-surface-variant: #4e5b55;
-  --surface-bright: #ffffff;
-  --surface-dim: #d3dad6;
+  --primary-container: #f5e6d8;
+  --on-primary-container: #8a3b12;
+  --inverse-primary: #e2925f;
+  --secondary: #6f685f;
+  --on-secondary: #fffdf9;
+  --secondary-container: #efe9df;
+  --on-secondary-container: #1d1b18;
+  --tertiary: #8a5710;
+  --on-tertiary: #fffdf9;
+  --tertiary-container: #f8ecd6;
+  --on-tertiary-container: #8a5710;
+  --background: #f6f3ee;
+  --on-background: #1d1b18;
+  --surface: #fffdf9;
+  --on-surface: #1d1b18;
+  --surface-variant: #efe9df;
+  --on-surface-variant: #6a635a;
+  --surface-bright: #fffdf9;
+  --surface-dim: #e1dad0;
   --surface-container-lowest: #ffffff;
-  --surface-container-low: #f7f9f8;
-  --surface-container: #f0f3f1;
-  --surface-container-high: #e4e9e6;
-  --surface-container-highest: #dae1dd;
-  --inverse-surface: #15211c;
-  --inverse-on-surface: #f2f6f4;
+  --surface-container-low: #faf7f2;
+  --surface-container: #f4f0ea;
+  --surface-container-high: #eee9e2;
+  --surface-container-highest: #e8e2d9;
+  --inverse-surface: #33302c;
+  --inverse-on-surface: #f7f1e9;
   /* Borders of fields and buttons: at least 3:1 on every surface (WCAG 1.4.11). */
-  --outline: #6b7871;
+  --outline: #80776d;
   /* Dividers and decorative borders. */
-  --outline-variant: #cbd4cf;
-  --error: #a8291a;
-  --on-error: #ffffff;
-  --error-container: #f8e0dc;
-  --on-error-container: #a8291a;
+  --outline-variant: #e6e0d6;
+  --error: #a83232;
+  --on-error: #fffdf9;
+  --error-container: #f7e1df;
+  --on-error-container: #a83232;
   --scrim: #000000;
   /* Web-only roles: success and information notices. */
   --success: #2f6b4f;
@@ -47,12 +47,12 @@
   --info: #285a87;
   --info-container: #e2ecf6;
   /* The boards the books stand on, and the ribbon of a book being read. */
-  --shelf: #0e5a43;
+  --shelf: #8a5a3a;
   --ribbon: #c9341b;
   /* The "Provisional" tag on covers: the same in both themes, as the covers are. */
   --provisional: #8a5710;
   --on-provisional: #ffffff;
-  --shadow: 0 1px 2px rgba(15, 35, 27, 0.06), 0 10px 30px -12px rgba(15, 35, 27, 0.22);
+  --shadow: 0 1px 2px rgba(40, 30, 20, 0.06), 0 10px 30px -12px rgba(40, 30, 20, 0.22);
 
   /* Aliases kept for the existing rules. */
   --bg: var(--background);
@@ -136,45 +136,45 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --primary: #86d3b3;
-    --on-primary: #0b2018;
-    --primary-container: #223b31;
-    --on-primary-container: #86d3b3;
-    --inverse-primary: #0e5a43;
-    --secondary: #9daba4;
-    --on-secondary: #0f1613;
-    --secondary-container: #223b31;
-    --on-secondary-container: #a5e0c7;
-    --tertiary: #e5b85c;
+    --primary: #e2925f;
+    --on-primary: #1a120c;
+    --primary-container: #3a281c;
+    --on-primary-container: #e2925f;
+    --inverse-primary: #8a3b12;
+    --secondary: #a69e93;
+    --on-secondary: #1e1b18;
+    --secondary-container: #2a2622;
+    --on-secondary-container: #eee8df;
+    --tertiary: #e5b05c;
     --on-tertiary: #1e1b18;
-    --tertiary-container: #3a2f17;
-    --on-tertiary-container: #e5b85c;
-    --background: #0f1613;
-    --on-background: #e7eeea;
-    --surface: #19221e;
-    --on-surface: #e7eeea;
-    --surface-variant: #25302b;
-    --on-surface-variant: #a3b0aa;
-    --surface-bright: #34413b;
-    --surface-dim: #0f1613;
-    --surface-container-lowest: #0a100d;
-    --surface-container-low: #141c18;
-    --surface-container: #1d2723;
-    --surface-container-high: #24302a;
-    --surface-container-highest: #2d3a34;
-    --inverse-surface: #e7eeea;
-    --inverse-on-surface: #15211c;
-    --outline: #86938c;
-    --outline-variant: #33403a;
-    --error: #ff9b88;
-    --on-error: #2a0f0a;
-    --error-container: #43201a;
-    --on-error-container: #ff9b88;
+    --tertiary-container: #3a2d17;
+    --on-tertiary-container: #e5b05c;
+    --background: #151311;
+    --on-background: #eee8df;
+    --surface: #1e1b18;
+    --on-surface: #eee8df;
+    --surface-variant: #2a2622;
+    --on-surface-variant: #a69e93;
+    --surface-bright: #3a3631;
+    --surface-dim: #151311;
+    --surface-container-lowest: #100e0c;
+    --surface-container-low: #1a1815;
+    --surface-container: #221f1b;
+    --surface-container-high: #2b2723;
+    --surface-container-highest: #36322d;
+    --inverse-surface: #eee8df;
+    --inverse-on-surface: #33302c;
+    --outline: #8f877c;
+    --outline-variant: #34302b;
+    --error: #ec8a83;
+    --on-error: #1e1b18;
+    --error-container: #3d1f1d;
+    --on-error-container: #ec8a83;
     --success: #7cc19c;
     --success-container: #1d3428;
     --info: #8ab8e6;
     --info-container: #1c2c3c;
-    --shelf: #2c7259;
+    --shelf: #6e472e;
     --ribbon: #f0593d;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px -12px rgba(0, 0, 0, 0.6);
   }
@@ -185,45 +185,45 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --primary: #86d3b3;
-  --on-primary: #0b2018;
-  --primary-container: #223b31;
-  --on-primary-container: #86d3b3;
-  --inverse-primary: #0e5a43;
-  --secondary: #9daba4;
-  --on-secondary: #0f1613;
-  --secondary-container: #223b31;
-  --on-secondary-container: #a5e0c7;
-  --tertiary: #e5b85c;
+  --primary: #e2925f;
+  --on-primary: #1a120c;
+  --primary-container: #3a281c;
+  --on-primary-container: #e2925f;
+  --inverse-primary: #8a3b12;
+  --secondary: #a69e93;
+  --on-secondary: #1e1b18;
+  --secondary-container: #2a2622;
+  --on-secondary-container: #eee8df;
+  --tertiary: #e5b05c;
   --on-tertiary: #1e1b18;
-  --tertiary-container: #3a2f17;
-  --on-tertiary-container: #e5b85c;
-  --background: #0f1613;
-  --on-background: #e7eeea;
-  --surface: #19221e;
-  --on-surface: #e7eeea;
-  --surface-variant: #25302b;
-  --on-surface-variant: #a3b0aa;
-  --surface-bright: #34413b;
-  --surface-dim: #0f1613;
-  --surface-container-lowest: #0a100d;
-  --surface-container-low: #141c18;
-  --surface-container: #1d2723;
-  --surface-container-high: #24302a;
-  --surface-container-highest: #2d3a34;
-  --inverse-surface: #e7eeea;
-  --inverse-on-surface: #15211c;
-  --outline: #86938c;
-  --outline-variant: #33403a;
-  --error: #ff9b88;
-  --on-error: #2a0f0a;
-  --error-container: #43201a;
-  --on-error-container: #ff9b88;
+  --tertiary-container: #3a2d17;
+  --on-tertiary-container: #e5b05c;
+  --background: #151311;
+  --on-background: #eee8df;
+  --surface: #1e1b18;
+  --on-surface: #eee8df;
+  --surface-variant: #2a2622;
+  --on-surface-variant: #a69e93;
+  --surface-bright: #3a3631;
+  --surface-dim: #151311;
+  --surface-container-lowest: #100e0c;
+  --surface-container-low: #1a1815;
+  --surface-container: #221f1b;
+  --surface-container-high: #2b2723;
+  --surface-container-highest: #36322d;
+  --inverse-surface: #eee8df;
+  --inverse-on-surface: #33302c;
+  --outline: #8f877c;
+  --outline-variant: #34302b;
+  --error: #ec8a83;
+  --on-error: #1e1b18;
+  --error-container: #3d1f1d;
+  --on-error-container: #ec8a83;
   --success: #7cc19c;
   --success-container: #1d3428;
   --info: #8ab8e6;
   --info-container: #1c2c3c;
-  --shelf: #2c7259;
+  --shelf: #6e472e;
   --ribbon: #f0593d;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px -12px rgba(0, 0, 0, 0.6);
 }
@@ -1138,7 +1138,7 @@ main {
   overflow: hidden;
   cursor: pointer;
   box-shadow:
-    inset 0 0 0 1px rgba(128, 140, 134, 0.3),
+    inset 0 0 0 1px rgba(140, 132, 122, 0.3),
     inset 4px 0 5px -4px rgba(255, 255, 255, 0.4),
     inset -5px 0 6px -4px rgba(0, 0, 0, 0.45);
   transition: transform var(--motion-duration-short4) var(--motion-easing-standard);
@@ -1713,7 +1713,7 @@ dialog[open]::backdrop {
 }
 .book-cover .cover {
   box-shadow:
-    inset 0 0 0 1px rgba(128, 140, 134, 0.5),
+    inset 0 0 0 1px rgba(140, 132, 122, 0.5),
     0 18px 30px -12px rgba(0, 0, 0, 0.6);
 }
 .book-title h1 {
@@ -1816,7 +1816,7 @@ dialog[open]::backdrop {
 .spine.current {
   transform: translateY(-16px);
   box-shadow:
-    inset 0 0 0 1px rgba(128, 140, 134, 0.3),
+    inset 0 0 0 1px rgba(140, 132, 122, 0.3),
     0 10px 14px -4px rgba(0, 0, 0, 0.55);
 }
 .copy-row {
@@ -2508,7 +2508,7 @@ legend {
   flex: none;
   border-radius: 2px 2px 0 0;
   box-shadow:
-    inset 0 0 0 1px rgba(128, 140, 134, 0.3),
+    inset 0 0 0 1px rgba(140, 132, 122, 0.3),
     inset 4px 0 5px -4px rgba(255, 255, 255, 0.4),
     inset -5px 0 6px -4px rgba(0, 0, 0, 0.45);
   background-image: linear-gradient(
