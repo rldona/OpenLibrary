@@ -64,15 +64,20 @@ export function Icon({ name, size = 18 }: { name: keyof typeof PATHS | string; s
   );
 }
 
-/** Three books on a shelf, one with a reading ribbon: the same artwork as the favicon. */
+/** App icon: a green tile with a dark panel and a shelf of books, the same artwork as the favicon. The Android launcher has it in orange. */
 export function Logo({ size = 30, className }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 30 30" className={className} aria-hidden>
-      <rect x="1" y="3" width="7" height="22" fill="#1f5f6b" />
-      <rect x="9" y="7" width="5" height="18" fill="#d9a72e" />
-      <rect x="15" y="1" width="8" height="24" fill="#7a2b2e" />
-      <rect y="25" width="30" height="4" fill="var(--shelf)" />
-      <path d="M17 1h4v11l-2-2-2 2z" fill="#f0593d" />
+    <svg width={size} height={size} viewBox="0 0 32 32" className={className} aria-hidden>
+      <rect width="32" height="32" rx="7" fill="#0e5a43" />
+      <g transform="translate(0 1)">
+        <rect x="4.9" y="5.4" width="22.2" height="19.2" rx="2.4" fill="#0b2018" />
+        <g transform="translate(3.49 7.13) scale(.2274 .2414)" fill="#86d3b3">
+          <path d="M14 0h15v62h12v8H14z" />
+          <rect x="47" y="2" width="6" height="68" rx="1.5" transform="rotate(-14 50 70)" />
+          <rect x="60" y="6" width="13" height="64" rx="2" transform="rotate(-13 66.5 70)" />
+          <rect x="81" y="10" width="15" height="60" rx="2" transform="rotate(-17.5 88.5 70)" />
+        </g>
+      </g>
     </svg>
   );
 }
