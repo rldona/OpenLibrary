@@ -19,6 +19,8 @@ const book = (title: string, n: number): LibraryItem => ({
   isbn13: null,
   coverAssetId: null,
   metadataStatus: 'complete',
+  pages: null,
+  readingStatus: 'pending',
   editionCount: 1,
   copies: [],
   lastAcquiredOn: null,

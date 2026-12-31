@@ -59,3 +59,7 @@ export const splitList = (s: string) =>
     .split(/[;\n]/)
     .map((x) => x.trim())
     .filter(Boolean);
+
+/** "author, publisher and year", in the UI language. */
+export const fmtList = (words: string[]) =>
+  new Intl.ListFormat(locale, { type: 'conjunction' }).format(words);

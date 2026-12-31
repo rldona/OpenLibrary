@@ -5,8 +5,9 @@ import type { EbookSource } from '@openlibrary/contracts/client';
 import { api, errorText } from '../api';
 import { Modal } from '../components/dialog';
 import { useToast } from '../components/snackbar';
-import { BusyLabel } from '../components/states';
+import { BusyLabel, EmptyState, ErrorState, LoadingState } from '../components/states';
 import { Banner, Icon } from '../components/ui';
+import { fmtAgo } from '../lib/format';
 import { invalidateEbooks, keys } from '../lib/queries';
 import { useI18n } from '../i18n';
 
@@ -112,11 +113,129 @@ export function ConnectEbooks({ source, onDone }: { source: EbookSource; onDone?
   );
 }
 
-export function EbookFolderDialog({ source, onClose }: { source: EbookSource; onClose: () => void }) {
+/** Where the list comes from. It asks more often while something changes on the server. */
+export const useEbookSource = () =>
+  useQuery({
+    queryKey: keys.ebookSource,
+    queryFn: api.ebookSource,
+    refetchInterval: (q) => (q.state.data?.scanning ? 1500 : q.state.data?.unread ? 5000 : 60_000),
+  });
+
+/** Settings → Ebooks: the folder, how the list is, and the covers that come from OpenReader. */
+export function EbookFolder() {
   const { t } = useI18n();
   const qc = useQueryClient();
   const toast = useToast();
-  const [step, setStep] = useState<'show' | 'connect' | 'disconnect'>(source.folder ? 'show' : 'connect');
+  const source = useEbookSource();
+  const [changing, setChanging] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const s = source.data;
+
+  async function scan() {
+    try {
+      qc.setQueryData(keys.ebookSource, await api.scanEbooks());
+    } catch (e) {
+      toast(errorText(e, t), { kind: 'error' });
+    }
+  }
+
+  return (
+    <>
+      <div className="vh">
+        <h1 tabIndex={-1}>{t('nav.ebooks')}</h1>
+      </div>
+      {source.isPending && <LoadingState />}
+      {source.isError && !s && <ErrorState error={source.error} onRetry={() => void source.refetch()} />}
+      {s && !s.available && !s.folder && (
+        <EmptyState icon="key" title={t('ebooks.notAvailable')} text={t('ebooks.notAvailableText')} />
+      )}
+      {s && (s.available || s.folder) && (
+        <div className="stack">
+          {!s.available && <Banner kind="warn">{t('ebooks.notAvailableText')}</Banner>}
+          {s.lastError && !s.scanning && <Banner kind="err">{s.lastError}</Banner>}
+          {!s.folder && s.total > 0 && <Banner kind="info">{t('ebooks.notConnected')}</Banner>}
+          <section className="panel">
+            <h2>
+              {s.folder ? (
+                <a href={s.folder.link} target="_blank" rel="noreferrer">
+                  {s.folder.name}
+                </a>
+              ) : (
+                t('ebooks.connectTitle')
+              )}
+            </h2>
+            {s.folder && (
+              <>
+                {s.email && <p className="muted">{t('ebooks.folderHint', { email: s.email })}</p>}
+                <dl className="facts">
+                  <div>
+                    <dt>{t('ebooks.listed')}</dt>
+                    <dd>{s.total - s.hidden}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('ebooks.hidden')}</dt>
+                    <dd>{s.hidden}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('ebooks.lastLook')}</dt>
+                    <dd>{s.lastScanAt ? fmtAgo(s.lastScanAt) : '—'}</dd>
+                  </div>
+                </dl>
+                <div className="actions tight">
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={s.scanning || !s.available}
+                    onClick={() => void scan()}
+                  >
+                    <BusyLabel busy={s.scanning} busyText={t('ebooks.refreshing')}>
+                      {t('ebooks.refresh')}
+                    </BusyLabel>
+                  </button>
+                  {s.available && (
+                    <button
+                      type="button"
+                      className="btn"
+                      aria-expanded={changing}
+                      onClick={() => setChanging(!changing)}
+                    >
+                      {t('ebooks.changeFolder')}
+                    </button>
+                  )}
+                  <button type="button" className="btn ghost danger" onClick={() => setDisconnecting(true)}>
+                    {t('ebooks.disconnect')}
+                  </button>
+                </div>
+              </>
+            )}
+            {(changing || !s.folder) && <ConnectEbooks source={s} onDone={() => setChanging(false)} />}
+          </section>
+          {s.folder && (s.openReader || s.email) && (
+            <section className="panel">
+              <h2>{t('ebooks.openReader.title')}</h2>
+              <p className="muted">
+                {s.openReader
+                  ? t(
+                      s.openReader.covers === 1
+                        ? 'ebooks.openReader.count.one'
+                        : 'ebooks.openReader.count.other',
+                      { n: s.openReader.covers },
+                    )
+                  : t('ebooks.openReader.hint', { email: s.email ?? '' })}
+              </p>
+            </section>
+          )}
+        </div>
+      )}
+      {disconnecting && <Disconnect onClose={() => setDisconnecting(false)} />}
+    </>
+  );
+}
+
+function Disconnect({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
 
   async function disconnect(list: 'keep' | 'delete') {
@@ -132,66 +251,26 @@ export function EbookFolderDialog({ source, onClose }: { source: EbookSource; on
     }
   }
 
-  if (step === 'disconnect')
-    return (
-      <Modal
-        key="disconnect"
-        title={t('ebooks.disconnectTitle')}
-        onClose={onClose}
-        alert
-        footer={
-          <>
-            <button type="button" className="btn ghost" onClick={onClose}>
-              {t('common.cancel')}
-            </button>
-            <button className="btn danger" disabled={busy} onClick={() => void disconnect('delete')}>
-              {t('ebooks.deleteList')}
-            </button>
-            <button className="btn" data-autofocus disabled={busy} onClick={() => void disconnect('keep')}>
-              {t('ebooks.keepList')}
-            </button>
-          </>
-        }
-      >
-        <p>{t('ebooks.disconnectText')}</p>
-      </Modal>
-    );
-
   return (
-    <Modal key="folder" title={t('ebooks.folderTitle')} onClose={onClose}>
-      {step === 'show' && source.folder ? (
+    <Modal
+      title={t('ebooks.disconnectTitle')}
+      onClose={onClose}
+      alert
+      footer={
         <>
-          <p>
-            <a href={source.folder.link} target="_blank" rel="noreferrer">
-              {source.folder.name}
-            </a>
-          </p>
-          <p className="muted">{t('ebooks.folderHint', { email: source.email ?? '' })}</p>
-          <h3>{t('ebooks.openReader.title')}</h3>
-          <p className="muted">
-            {source.openReader
-              ? t(
-                  source.openReader.covers === 1
-                    ? 'ebooks.openReader.count.one'
-                    : 'ebooks.openReader.count.other',
-                  { n: source.openReader.covers },
-                )
-              : t('ebooks.openReader.hint', { email: source.email ?? '' })}
-          </p>
-          <div className="actions">
-            <button className="btn" onClick={() => setStep('connect')}>
-              {t('ebooks.changeFolder')}
-            </button>
-            <button className="btn ghost danger" onClick={() => setStep('disconnect')}>
-              {t('ebooks.disconnect')}
-            </button>
-          </div>
+          <button type="button" className="btn ghost" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+          <button className="btn danger" disabled={busy} onClick={() => void disconnect('delete')}>
+            {t('ebooks.deleteList')}
+          </button>
+          <button className="btn" data-autofocus disabled={busy} onClick={() => void disconnect('keep')}>
+            {t('ebooks.keepList')}
+          </button>
         </>
-      ) : source.available ? (
-        <ConnectEbooks source={source} onDone={onClose} />
-      ) : (
-        <p>{t('ebooks.notAvailableText')}</p>
-      )}
+      }
+    >
+      <p>{t('ebooks.disconnectText')}</p>
     </Modal>
   );
 }

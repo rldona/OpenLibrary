@@ -9,8 +9,7 @@ import { usePendingDeletes, useSnackbar } from '../components/snackbar';
 import { BusyLabel, EmptyState, ErrorState, LoadingState } from '../components/states';
 import { SelectMenu } from '../components/menu';
 import { Segmented } from '../components/segmented';
-import { useListView } from '../lib/listView';
-import { arrangeWishes, WISH_SORTS, wishViewOf, type WishPriority } from '../lib/wishes';
+import { arrangeWishes, WISH_SORTS, wishSortOf, type WishPriority } from '../lib/wishes';
 import { useFieldError } from '../components/fields';
 import { useQueryClient } from '@tanstack/react-query';
 import { fmtDate, langName, splitList } from '../lib/format';
@@ -21,10 +20,14 @@ import { useI18n } from '../i18n';
 
 type Bought = (w: WishDTO) => void;
 
+/** From the next one to buy to the last. */
+const GROUPS = ['high', 'normal', 'low'] as const satisfies readonly WishPriority[];
+
 /**
  * Books you want (design §4, BR14): never part of the collection. "I bought it" opens the add-book form
  * pre-filled; when the book or copy is saved the wish becomes "acquired": it is kept as a record but no
- * longer shown here. A wish you no longer want is deleted for good.
+ * longer shown here. A wish you no longer want is deleted for good. By priority (the default order) they
+ * show in groups: the next ones, the rest, and those in no hurry.
  */
 export function Wishlist({ onBought }: { onBought: Bought }) {
   const { t } = useI18n();
@@ -38,9 +41,8 @@ export function Wishlist({ onBought }: { onBought: Bought }) {
   useProviderCovers(all);
   // Wishes deleted but still waiting for "Undo" are already out of the list.
   const open = all.filter((w) => !pending.has(`wish:${w.id}`));
-  const filters = wishViewOf(params);
-  const [layout, setLayout] = useListView('wishlist', 'table');
-  const shown = arrangeWishes(open, filters);
+  const sort = wishSortOf(params);
+  const shown = arrangeWishes(open, sort);
   // After a deletion the focus was on a row (or in the panel) that is gone: the page heading takes it,
   // once the panel has closed and given the focus back.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -71,6 +73,39 @@ export function Wishlist({ onBought }: { onBought: Bought }) {
     focusHeading.current = true;
   }
 
+  const addButton = (
+    <button className="btn primary" onClick={() => setEditing('new')}>
+      <Icon name="plus" size={16} /> {t('wish.add')}
+    </button>
+  );
+  const cards = (wishes: WishDTO[]) => (
+    <ul className="wishes">
+      {wishes.map((w) => (
+        <li key={w.id} className="wish">
+          <Cover assetId={w.coverAssetId} title={w.title} authors={w.authors} decorative />
+          <div>
+            <h3>
+              {/* It covers the whole card, except the buttons below. */}
+              <button type="button" className="wish-open" onClick={() => openWish(w.id)}>
+                {w.title}
+              </button>
+            </h3>
+            {w.authors.length > 0 && <p className="muted small">{w.authors.join(', ')}</p>}
+            {w.notes && <p className="small wish-notes">{w.notes}</p>}
+            <div className="actions tight">
+              <button type="button" className="btn sm primary" onClick={() => onBought(w)}>
+                {t('wish.bought')}
+              </button>
+              <button type="button" className="btn sm ghost" onClick={() => setEditing(w)}>
+                {t('common.edit')}
+              </button>
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <>
       <div className="vh">
@@ -78,113 +113,52 @@ export function Wishlist({ onBought }: { onBought: Bought }) {
           <h1 ref={heading} tabIndex={-1}>
             {t('nav.wishlist')}
           </h1>
-          <p className="sub">{t('wish.subtitle')}</p>
+          <p className="sub">
+            {open.length
+              ? t(open.length === 1 ? 'wish.count.one' : 'wish.count.other', { n: open.length })
+              : t('wish.subtitle')}
+          </p>
         </div>
         <div className="actions tight">
-          <div className="seg" role="group" aria-label={t('library.view')}>
-            <button
-              className={layout === 'grid' ? 'on' : ''}
-              aria-pressed={layout === 'grid'}
-              onClick={() => setLayout('grid')}
+          {open.length > 1 && (
+            <SelectMenu
+              name={t('library.sort')}
+              items={WISH_SORTS.map((k) => ({ value: k, label: t(`wish.sort.${k}`) }))}
+              value={sort}
+              align="end"
+              onChange={(v) => setParams({ sort: v === 'priority' ? undefined : v }, { replace: true })}
             >
-              <Icon name="grid" size={16} />
-              {t('library.viewCovers')}
-            </button>
-            <button
-              className={layout === 'table' ? 'on' : ''}
-              aria-pressed={layout === 'table'}
-              onClick={() => setLayout('table')}
-            >
-              <Icon name="list" size={16} />
-              {t('library.viewTable')}
-            </button>
-          </div>
-          <button className="btn" onClick={() => setEditing('new')}>
-            <Icon name="plus" size={16} /> {t('wish.add')}
-          </button>
+              <Icon name="sort" size={16} />
+              {t('library.sortBy', { field: t(`wish.sort.${sort}`) })}
+            </SelectMenu>
+          )}
+          {open.length > 0 && addButton}
         </div>
       </div>
 
       {list.isPending && <LoadingState />}
       {list.isError && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
-      {open.length > 0 && <WishFilters filters={filters} />}
       {list.isSuccess && !open.length && (
-        <EmptyState icon="list" title={t('wish.emptyTitle')} text={t('wish.emptyText')} />
-      )}
-      {open.length > 0 && !shown.length && (
         <EmptyState
-          icon="search"
-          title={t('library.noMatchesTitle')}
-          action={
-            <button className="btn" onClick={() => setParams({ priority: undefined }, { replace: true })}>
-              {t('library.clearFilters')}
-            </button>
-          }
+          icon="bookmark"
+          title={t('wish.emptyTitle')}
+          text={t('wish.emptyText')}
+          action={addButton}
         />
       )}
-      {layout === 'table' ? (
-        <ul className="list">
-          {shown.map((w) => (
-            <li key={w.id}>
-              {/* One control per wish: the cover and the text open its panel together. */}
-              <button className="wish-open" onClick={() => openWish(w.id)}>
-                <Cover
-                  assetId={w.coverAssetId}
-                  title={w.title}
-                  authors={w.authors}
-                  className="wish-cover"
-                  decorative
-                />
-                <span className="grow">
-                  <b>{w.title}</b>{' '}
-                  {w.priority !== 'normal' && (
-                    <span className={`badge ${w.priority === 'high' ? 'accent' : ''}`}>
-                      {t(`wish.priority.${w.priority}`)}
-                    </span>
-                  )}
-                  <span className="small line">
-                    {w.authors.length > 0 && <span className="authors">{w.authors.join(', ')}</span>}
-                    {w.authors.length > 0 && w.isbn13 ? ' · ' : ''}
-                    {w.isbn13 && <span className="muted">ISBN {formatIsbn(w.isbn13)}</span>}
-                  </span>
-                  {w.notes && <span className="note line">{w.notes}</span>}
-                </span>
-              </button>
-              <div className="actions tight">
-                <button className="btn sm primary" onClick={() => onBought(w)}>
-                  {t('wish.bought')}
-                </button>
-                <button className="btn sm" onClick={() => setEditing(w)}>
-                  {t('common.edit')}
-                </button>
-                <button className="btn sm ghost danger" onClick={() => void remove(w)}>
-                  {t('wish.delete')}
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <div className="grid">
-          {shown.map((w) => (
-            <button key={w.id} className="card" onClick={() => openWish(w.id)}>
-              <Cover assetId={w.coverAssetId} title={w.title} authors={w.authors} />
-              <div>
-                <div className="t">{w.title}</div>
-                <div className="a authors">{w.authors.join(', ') || ' '}</div>
-                <div className="x">
-                  {w.priority !== 'normal' && (
-                    <span className={`badge ${w.priority === 'high' ? 'accent' : ''}`}>
-                      {t(`wish.priority.${w.priority}`)}
-                    </span>
-                  )}
-                  {w.isbn13 && <span className="badge">ISBN {formatIsbn(w.isbn13)}</span>}
-                </div>
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
+      {sort === 'priority'
+        ? GROUPS.map((priority) => {
+            const group = shown.filter((w) => w.priority === priority);
+            return (
+              group.length > 0 && (
+                <section key={priority} className="wish-group" aria-labelledby={`wishes-${priority}`}>
+                  <h2 id={`wishes-${priority}`}>{t(`wish.group.${priority}`)}</h2>
+                  {cards(group)}
+                </section>
+              )
+            );
+          })
+        : shown.length > 0 && cards(shown)}
 
       <WishDrawer
         items={open}
@@ -643,44 +617,5 @@ function WishForm({ wish, onClose }: { wish: WishDTO | null; onClose: () => void
         />
       )}
     </Modal>
-  );
-}
-
-/** The order and the priority filter, as chips with a menu (the library's pattern). */
-function WishFilters({ filters }: { filters: ReturnType<typeof wishViewOf> }) {
-  const { t } = useI18n();
-  const set = (patch: Record<string, string | undefined>) => setParams(patch, { replace: true });
-  const priorityItems = [
-    { value: '', label: t('wish.allPriorities') },
-    ...WISH_PRIORITIES.map((p) => ({ value: p, label: t(`wish.priority.${p}`) })),
-  ];
-  return (
-    <div className="filters" role="group" aria-label={t('library.filters')}>
-      <SelectMenu
-        name={t('wish.priority')}
-        items={priorityItems}
-        value={filters.priority ?? ''}
-        active={!!filters.priority}
-        onChange={(v) => set({ priority: v || undefined })}
-      >
-        {filters.priority
-          ? t('library.filterValue', {
-              name: t('wish.priority'),
-              value: t(`wish.priority.${filters.priority}`),
-            })
-          : t('wish.priority')}
-      </SelectMenu>
-      <span className="grow" />
-      <SelectMenu
-        name={t('library.sort')}
-        items={WISH_SORTS.map((k) => ({ value: k, label: t(`wish.sort.${k}`) }))}
-        value={filters.sort}
-        align="end"
-        onChange={(v) => set({ sort: v === 'priority' ? undefined : v })}
-      >
-        <Icon name="sort" size={16} />
-        {t('library.sortBy', { field: t(`wish.sort.${filters.sort}`) })}
-      </SelectMenu>
-    </div>
   );
 }

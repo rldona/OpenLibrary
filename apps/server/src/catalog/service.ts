@@ -335,24 +335,26 @@ export class CatalogService {
     const from = `FROM editions e JOIN works w ON w.id = e.work_id WHERE ${where.join(' AND ')}`;
     const lastAcq =
       "(SELECT max(c2.acquired_on) FROM copies c2 WHERE c2.edition_id = e.id AND c2.deleted_at IS NULL AND c2.status = 'active')";
-    const order = {
-      title: 'w.sort_title, e.published_year, e.id',
-      author: 'w.sort_author, w.sort_title, e.id',
-      acquired: `${lastAcq} IS NULL, ${lastAcq} DESC, w.sort_title, e.id`,
-      added: 'e.created_at DESC, e.id',
-      location: 'w.sort_title, e.id',
-    }[q.sort];
-
-    const total = (client.prepare(`SELECT count(*) AS n ${from}`).get(...params) as { n: number }).n;
     const rating = `(SELECT r.rating FROM reading_sessions r
       JOIN copies rc ON rc.id = r.copy_id JOIN editions re ON re.id = rc.edition_id
       WHERE re.work_id = w.id AND r.rating IS NOT NULL
         AND r.deleted_at IS NULL AND rc.deleted_at IS NULL AND re.deleted_at IS NULL
       ORDER BY r.created_at DESC, r.id DESC LIMIT 1)`;
+    const order = {
+      title: 'w.sort_title, e.published_year, e.id',
+      author: 'w.sort_author, w.sort_title, e.id',
+      acquired: `${lastAcq} IS NULL, ${lastAcq} DESC, w.sort_title, e.id`,
+      added: 'e.created_at DESC, e.id',
+      // Those without a rating last (SQLite puts nulls last in a descending order).
+      rating: 'rating DESC, w.sort_title, e.published_year, e.id',
+      location: 'w.sort_title, e.id',
+    }[q.sort];
+
+    const total = (client.prepare(`SELECT count(*) AS n ${from}`).get(...params) as { n: number }).n;
     const select = `SELECT e.id AS editionId, e.work_id AS workId, coalesce(e.title, w.title) AS title,
       coalesce(e.subtitle, w.subtitle) AS subtitle, w.authors, w.subjects, e.publisher, e.published_year AS publishedYear,
       e.language, e.isbn13, e.cover_asset_id AS coverAssetId, e.metadata_status AS metadataStatus,
-      w.favorite AS favorite, ${rating} AS rating ${from} ORDER BY ${order}`;
+      e.pages, ${WORK_READING_STATUS} AS readingStatus, w.favorite AS favorite, ${rating} AS rating ${from} ORDER BY ${order}`;
 
     type Row = Omit<
       LibraryItem,
@@ -392,12 +394,13 @@ export class CatalogService {
     const cs = edIds.length
       ? (client
           .prepare(
-            `SELECT id, code, edition_id AS editionId, location_id AS locationId, acquired_on AS acquiredOn
+            `SELECT id, code, version, edition_id AS editionId, location_id AS locationId, acquired_on AS acquiredOn
              FROM copies WHERE edition_id IN (${ph(edIds.length)}) AND deleted_at IS NULL AND status = 'active' ORDER BY code`,
           )
           .all(...edIds) as {
           id: string;
           code: string;
+          version: number;
           editionId: string;
           locationId: string | null;
           acquiredOn: string | null;
@@ -429,6 +432,7 @@ export class CatalogService {
         copies: mine.map((c) => ({
           id: c.id,
           code: c.code,
+          version: c.version,
           locationId: c.locationId,
           locationPath: this.pathOf(map, c.locationId),
         })),

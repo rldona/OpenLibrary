@@ -1,122 +1,119 @@
-import { useId, useMemo, useState, type FormEvent } from 'react';
-import { useInfiniteQuery } from '@tanstack/react-query';
-import { LOCATION_KINDS, type LocationDTO, type LocationKind } from '@openlibrary/contracts/client';
+/**
+ * The house as it is: each piece of furniture drawn with its boards and the books on them by their spines.
+ * The books without a place wait on top: choose some and press the board where they go. "Organize" shows
+ * how to add, edit and delete rooms, furniture and shelves.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api, errorText } from '../api';
-import { Banner, Cover, Icon } from '../components/ui';
-import { ConfirmDialog, DialogCancel, Modal } from '../components/dialog';
+import { Link } from '../components/link';
 import { useToast } from '../components/snackbar';
+import { Spine } from '../components/spines';
 import { BusyLabel, EmptyState, ErrorState, LoadingState } from '../components/states';
-import { useFieldError } from '../components/fields';
-import { useListView } from '../lib/listView';
+import { Cover, Icon } from '../components/ui';
+import {
+  copiesAt,
+  moveCopies,
+  ON_BOARD,
+  roomsOf,
+  type Board,
+  type Furniture,
+  type Move,
+  type Place,
+} from '../lib/places';
 import { flattenLocations, keys, useInvalidate, useLocations } from '../lib/queries';
-import { navigate, openBook, setParams, useLocation } from '../lib/router';
+import { navigate, setParams, useLocation } from '../lib/router';
 import { useI18n } from '../i18n';
+import { DeleteLocation, LocationEditor, type Editing } from './LocationEditor';
 
-const PAGE = 60;
-
-/** Ids of a location and all of its sub-locations. */
-function subtreeOf(flat: { id: string; parentId: string | null }[], id: string): Set<string> {
-  const out = new Set([id]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const l of flat) {
-      if (l.parentId && out.has(l.parentId) && !out.has(l.id)) {
-        out.add(l.id);
-        grew = true;
-      }
-    }
-  }
-  return out;
-}
-
-/** Suggested kind for a child, based on its parent. */
-const NEXT_KIND: Record<LocationKind, LocationKind> = {
-  home: 'room',
-  room: 'bookcase',
-  bookcase: 'shelf',
-  shelf: 'other',
-  box: 'other',
-  other: 'other',
-};
-
-type Editing = { kind: 'create'; parent: LocationDTO | null } | { kind: 'edit'; loc: LocationDTO };
+const IN_TRAY = 60;
+/** How close to the window (px) a board asks for its books. */
+const NEAR = 400;
 
 export function Locations() {
   const { t } = useI18n();
   const { params } = useLocation();
   const tree = useLocations();
   const flat = flattenLocations(tree.data);
-  const byId = new Map(flat.map((l) => [l.id, l]));
-  const sel = params.get('id') ?? flat[0]?.id ?? null;
-  const loc = (sel && byId.get(sel)) || null;
+  const rooms = roomsOf(flat);
+  const room = rooms.find((r) => r.loc.id === params.get('room'));
+  const shown = room ? [room] : rooms;
+  const [organizing, setOrganizing] = useState(false);
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [layout, setLayout] = useListView('locations', 'table');
-  const [deep, setDeep] = useState(true);
-  const [deleting, setDeleting] = useState<LocationDTO | null>(null);
+  const [deleting, setDeleting] = useState<Place | null>(null);
+  const [selected, setSelected] = useState<ReadonlyMap<string, Move>>(new Map());
+  const [placing, setPlacing] = useState(false);
   const invalidate = useInvalidate();
   const toast = useToast();
 
-  const children = (id: string | null) => flat.filter((l) => l.parentId === id);
-  const ancestors = (l: LocationDTO) => {
-    const out: LocationDTO[] = [];
-    for (let cur: LocationDTO | undefined = l; cur; cur = cur.parentId ? byId.get(cur.parentId) : undefined)
-      out.unshift(cur);
-    return out;
-  };
-  // Page by page, like the library: a large room does not arrive in one request.
-  const books = useInfiniteQuery({
-    queryKey: [...keys.library, 'loc', sel, deep],
-    // Without "include sub-locations" the server leaves them out, so the pages hold only what is here.
-    queryFn: ({ pageParam }) =>
-      api.library({ location: sel ?? 'none', deep, limit: PAGE, offset: pageParam, sort: 'location' }),
-    initialPageParam: 0,
-    getNextPageParam: (last, pages) => {
-      const loaded = pages.reduce((n, p) => n + p.items.length, 0);
-      return loaded < last.total ? loaded : undefined;
-    },
-    enabled: sel !== null,
-  });
-  // A page boundary may move while paging (a copy added meanwhile): each edition once.
-  const editions = [
-    ...new Map((books.data?.pages.flatMap((p) => p.items) ?? []).map((it) => [it.editionId, it])).values(),
-  ];
-  const total = books.data?.pages[0]?.total ?? 0;
-  const subtree = useMemo(() => (sel ? subtreeOf(flat, sel) : new Set<string>()), [flat, sel]);
-  // The listing returns editions with some copy here; only the copies that are actually here are shown.
-  const rows = editions.flatMap((it) =>
-    it.copies
-      .filter((c) => (deep ? !!c.locationId && subtree.has(c.locationId) : c.locationId === sel))
-      .map((c) => ({ it, c })),
-  );
+  // Where a new room goes: inside the home, when there is only one.
+  const roots = flat.filter((l) => !l.parentId);
+  const home = roots.length === 1 && roots[0]!.kind === 'home' ? roots[0]! : null;
+  const total = flat.reduce((n, l) => n + l.directCount, 0);
+  const books = (n: number) => t(n === 1 ? 'locations.bookCount.one' : 'locations.bookCount.other', { n });
 
-  /**
-   * Asked for with a destructive dialog rather than undone from the snackbar: the location shows in every
-   * location picker and filter, and the server refuses it while it holds anything, so hiding it for a
-   * while and deleting it later could fail out of sight.
-   */
-  async function remove(l: LocationDTO) {
-    setDeleting(null);
-    try {
-      await api.deleteLocation(l.id);
-      invalidate();
-      setParams({ id: l.parentId ?? undefined });
-      toast(t('locations.deleted'));
-    } catch (e) {
-      toast(errorText(e, t), { kind: 'error' });
-    }
+  async function put(loc: Place) {
+    setPlacing(true);
+    const { moved, error } = await moveCopies([...selected.values()], loc.id);
+    setPlacing(false);
+    setSelected(new Map());
+    invalidate();
+    // The button that was pressed is gone: the focus stays on its board.
+    document.getElementById(boardId(loc))?.focus();
+    if (error) return toast(errorText(error, t), { kind: 'error' });
+    toast(
+      t(moved.length === 1 ? 'locations.placed.one' : 'locations.placed.other', {
+        n: moved.length,
+        place: loc.name,
+      }),
+      {
+        action: {
+          label: t('common.undo'),
+          onAction: () =>
+            void moveCopies(moved, null).then((back) => {
+              invalidate();
+              if (back.error) toast(errorText(back.error, t), { kind: 'error' });
+            }),
+        },
+      },
+    );
   }
+
+  const createRoom = () => setEditing({ kind: 'create', as: 'room', parent: home });
+  // The library without books sends here to create the first room.
+  const asked = params.get('new') === 'room' && tree.isSuccess;
+  useEffect(() => {
+    if (!asked) return;
+    setParams({ new: undefined }, { replace: true });
+    setEditing({ kind: 'create', as: 'room', parent: home });
+  }, [asked, home]);
+  const createFurniture = () =>
+    setEditing({ kind: 'create', as: 'bookcase', parent: room?.loc ?? rooms[0]?.loc ?? null });
 
   return (
     <>
       <div className="vh">
         <div>
           <h1 tabIndex={-1}>{t('nav.locations')}</h1>
-          <p className="sub">{t('locations.subtitle')}</p>
+          <p className="sub">
+            {tree.data && flat.length > 0
+              ? `${t(rooms.length === 1 ? 'locations.roomCount.one' : 'locations.roomCount.other', { n: rooms.length })} · ${books(total)}`
+              : t('locations.subtitle')}
+          </p>
         </div>
-        <button className="btn" onClick={() => setEditing({ kind: 'create', parent: null })}>
-          <Icon name="plus" size={16} /> {t('locations.newRoot')}
-        </button>
+        {flat.length > 0 && (
+          <button
+            type="button"
+            className={`btn ${organizing ? 'primary' : ''}`}
+            aria-pressed={organizing}
+            onClick={() => {
+              setOrganizing(!organizing);
+              setSelected(new Map());
+            }}
+          >
+            {t(organizing ? 'locations.organizeDone' : 'locations.organize')}
+          </button>
+        )}
       </div>
 
       {tree.isPending ? (
@@ -125,209 +122,75 @@ export function Locations() {
         <ErrorState error={tree.error} onRetry={() => void tree.refetch()} />
       ) : !flat.length ? (
         <EmptyState
-          icon="tree"
+          icon="shelves"
           title={t('locations.emptyTitle')}
           text={t('locations.emptyText')}
           action={
-            <button className="btn primary" onClick={() => setEditing({ kind: 'create', parent: null })}>
+            <button type="button" className="btn primary" onClick={createRoom}>
               {t('locations.createFirst')}
             </button>
           }
         />
       ) : (
-        <div>
-          <div className="loc-bar">
-            <label className="loc-go">
-              <span>{t('locations.goTo')}</span>
-              <select
-                value={sel ?? ''}
-                onChange={(e) => setParams({ id: e.target.value }, { replace: true })}
-              >
-                {flat.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {`${l.path.join(' › ')} (${l.copyCount})`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {!!tree.data?.unassigned && (
-              <button className="btn sm" onClick={() => navigate('/?location=none')}>
-                <Icon name="warn" size={14} /> {t('copy.noLocation')} · {tree.data.unassigned}
+        <>
+          {!!tree.data.unassigned && !organizing && (
+            <Tray
+              total={tree.data.unassigned}
+              selected={selected}
+              onSelect={setSelected}
+              disabled={placing}
+            />
+          )}
+          {rooms.length > 1 && (
+            <div className="filters" role="group" aria-label={t('locations.room')}>
+              <RoomChip on={!room} name={t('locations.allRooms')} count={total} />
+              {rooms.map((r) => (
+                <RoomChip key={r.loc.id} on={room === r} name={r.loc.name} count={r.count} id={r.loc.id} />
+              ))}
+            </div>
+          )}
+          {organizing && (
+            <div className="actions organize">
+              <button type="button" className="btn primary" onClick={createFurniture}>
+                <Icon name="plus" size={16} /> {t('locations.newFurniture')}
               </button>
-            )}
-          </div>
-
-          {loc && (
-            <div>
-              <div className="crumbs">
-                {ancestors(loc).map((a, i) => (
-                  <span key={a.id}>
-                    {i > 0 && ' › '}
-                    <button onClick={() => setParams({ id: a.id }, { replace: true })}>{a.name}</button>
-                  </span>
-                ))}
-              </div>
-              <div className="vh tight">
-                <h2>
-                  {loc.name} <span className="muted small">{t(`locationKind.${loc.kind}`)}</span>
-                </h2>
-                <div className="actions tight">
-                  <button className="btn sm" onClick={() => setEditing({ kind: 'create', parent: loc })}>
-                    {t('locations.addChild')}
-                  </button>
-                  <button className="btn sm" onClick={() => setEditing({ kind: 'edit', loc })}>
-                    {t('locations.editMove')}
-                  </button>
-                  <button className="btn sm ghost danger" onClick={() => setDeleting(loc)}>
-                    {t('common.delete')}
-                  </button>
-                  <div className="seg" role="group" aria-label={t('library.view')}>
-                    <button
-                      className={layout === 'grid' ? 'on' : ''}
-                      aria-pressed={layout === 'grid'}
-                      onClick={() => setLayout('grid')}
-                    >
-                      <Icon name="grid" size={16} />
-                      {t('library.viewCovers')}
-                    </button>
-                    <button
-                      className={layout === 'table' ? 'on' : ''}
-                      aria-pressed={layout === 'table'}
-                      onClick={() => setLayout('table')}
-                    >
-                      <Icon name="list" size={16} />
-                      {t('library.viewTable')}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {children(loc.id).length > 0 && (
-                <div className="subloc">
-                  {children(loc.id).map((k) => (
-                    <button key={k.id} onClick={() => setParams({ id: k.id }, { replace: true })}>
-                      <b>{k.name}</b>
-                      <span>
-                        {t(k.copyCount === 1 ? 'library.copies.one' : 'library.copies.other', {
-                          n: k.copyCount,
-                        })}
-                        {children(k.id).length
-                          ? ` · ${t('locations.subdivisions', { n: children(k.id).length })}`
-                          : ''}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              {children(loc.id).length > 0 && (
-                <label className="ck">
-                  <input type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} />{' '}
-                  {t('locations.includeChildren')}
-                </label>
-              )}
-
-              {books.isPending && <LoadingState compact />}
-              {books.isError && !editions.length && (
-                <ErrorState compact error={books.error} onRetry={() => void books.refetch()} />
-              )}
-              {books.isSuccess && !rows.length && !books.hasNextPage && (
-                <EmptyState compact icon="shelf" title={t('locations.noCopiesHere')} />
-              )}
-              {layout === 'table'
-                ? rows.map(({ it, c }) => (
-                    <button key={c.id} className="row" onClick={() => openBook(it.workId, it.editionId)}>
-                      <Cover
-                        assetId={it.coverAssetId}
-                        title={it.title}
-                        authors={it.authors}
-                        seed={it.editionId}
-                        decorative
-                      />
-                      <div className="grow">
-                        <b>{it.title}</b> <span className="mono muted">{c.code}</span>
-                        <div>
-                          <span className="authors">{it.authors.join(', ')}</span>
-                          {c.locationId !== sel && (
-                            <span className="muted">
-                              {' '}
-                              · {c.locationPath.slice(loc.path.length).join(' › ')}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </button>
-                  ))
-                : null}
-              {layout === 'grid' && (
-                <div className="grid">
-                  {rows.map(({ it, c }) => (
-                    <button key={c.id} className="card" onClick={() => openBook(it.workId, it.editionId)}>
-                      {it.rating != null && (
-                        <span className="rating-flap" title={t('reading.rating')}>
-                          ★ {it.rating}
-                        </span>
-                      )}
-                      <Cover
-                        assetId={it.coverAssetId}
-                        title={it.title}
-                        authors={it.authors}
-                        seed={it.editionId}
-                      />
-                      <div>
-                        <div className="t">{it.title}</div>
-                        <div className="a authors">{it.authors.join(', ') || ' '}</div>
-                        <div className="x">
-                          <span className="badge">{c.code}</span>
-                        </div>
-                        {c.locationId !== sel && (
-                          <div className="w">
-                            <Icon name="pin" size={13} />
-                            <span>{c.locationPath.slice(loc.path.length).join(' › ')}</span>
-                          </div>
-                        )}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-              {books.isError && editions.length > 0 && (
-                <ErrorState compact error={books.error} onRetry={() => void books.fetchNextPage()} />
-              )}
-              {books.hasNextPage && (
-                <div className="more">
-                  <button
-                    className="btn"
-                    disabled={books.isFetchingNextPage}
-                    onClick={() => void books.fetchNextPage()}
-                  >
-                    <BusyLabel busy={books.isFetchingNextPage} busyText={t('common.loading')}>
-                      {t('library.loadMore', { n: total - editions.length })}
-                    </BusyLabel>
-                  </button>
-                </div>
+              <button type="button" className="btn" onClick={createRoom}>
+                <Icon name="plus" size={16} /> {t('locations.newRoom')}
+              </button>
+              {(room ?? (rooms.length === 1 ? rooms[0] : undefined)) && (
+                <EditDelete loc={(room ?? rooms[0]!).loc} onEdit={setEditing} onDelete={setDeleting} named />
               )}
             </div>
           )}
-        </div>
+          <div className="house">
+            {shown.flatMap((r) =>
+              r.furniture.map((f) => (
+                <Case
+                  key={`${r.loc.id}:${f.loc.id}`}
+                  furniture={f}
+                  room={room || f.isRoom ? '' : r.loc.name}
+                  organizing={organizing}
+                  onEdit={setEditing}
+                  onDelete={setDeleting}
+                  onPut={selected.size ? put : undefined}
+                  placing={placing}
+                />
+              )),
+            )}
+          </div>
+        </>
       )}
 
-      {deleting && (
-        <ConfirmDialog
-          title={t('locations.deleteConfirm', { name: deleting.name })}
-          text={t('locations.deleteText')}
-          confirmLabel={t('common.delete')}
-          onCancel={() => setDeleting(null)}
-          onConfirm={() => void remove(deleting)}
-        />
-      )}
+      {deleting && <DeleteLocation loc={deleting} all={flat} onClose={() => setDeleting(null)} />}
       {editing && (
         <LocationEditor
           editing={editing}
           all={flat}
           onClose={() => setEditing(null)}
-          onSaved={(id) => {
+          onSaved={() => {
             setEditing(null);
-            if (id) setParams({ id }, { replace: true });
+            // After the first room comes its furniture: that button is in sight right away.
+            if (!flat.length) setOrganizing(true);
           }}
         />
       )}
@@ -335,133 +198,277 @@ export function Locations() {
   );
 }
 
-function LocationEditor({
-  editing,
-  all,
-  onClose,
-  onSaved,
+const boardId = (loc: Place) => `board-${loc.id}`;
+
+function RoomChip({ on, name, count, id }: { on: boolean; name: string; count: number; id?: string }) {
+  return (
+    <button
+      type="button"
+      className={`chip-btn ${on ? 'on' : ''}`}
+      aria-pressed={on}
+      onClick={() => setParams({ room: id }, { replace: true })}
+    >
+      {name} <span className="muted">{count}</span>
+    </button>
+  );
+}
+
+function EditDelete({
+  loc,
+  onEdit,
+  onDelete,
+  named = false,
 }: {
-  editing: Editing;
-  all: ReturnType<typeof flattenLocations>;
-  onClose: () => void;
-  onSaved: (id?: string) => void;
+  loc: Place;
+  onEdit: (e: Editing) => void;
+  onDelete: (l: Place) => void;
+  /** Says which location on the buttons, where nothing next to them does. */
+  named?: boolean;
 }) {
   const { t } = useI18n();
-  const isEdit = editing.kind === 'edit';
-  const base = isEdit ? editing.loc : null;
-  const [name, setName] = useState(base?.name ?? '');
-  const [kind, setKind] = useState<LocationKind>(
-    base?.kind ??
-      (editing.kind === 'create' ? (editing.parent ? NEXT_KIND[editing.parent.kind] : 'home') : 'other'),
+  const edit = t('locations.editTitle', { name: loc.name });
+  const del = t('locations.deleteName', { name: loc.name });
+  return (
+    <>
+      <button
+        type="button"
+        className="btn sm ghost"
+        aria-label={edit}
+        onClick={() => onEdit({ kind: 'edit', loc })}
+      >
+        {named ? edit : t('common.edit')}
+      </button>
+      <button type="button" className="btn sm ghost danger" aria-label={del} onClick={() => onDelete(loc)}>
+        {named ? del : t('common.delete')}
+      </button>
+    </>
   );
-  const [parentId, setParentId] = useState<string>(
-    isEdit ? (base!.parentId ?? '') : editing.kind === 'create' ? (editing.parent?.id ?? '') : '',
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [nameInvalid, setNameInvalid] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const nameError = useFieldError(nameInvalid ? error : null);
-  const nameId = useId();
-  const invalidate = useInvalidate();
-  const toast = useToast();
-  const initialKind = useState(kind)[0];
-  const initialParent = useState(parentId)[0];
-  const dirty = name !== (base?.name ?? '') || kind !== initialKind || parentId !== initialParent;
-  // When moving, the location itself and its descendants cannot be chosen as the parent.
-  const forbidden = base ? subtreeOf(all, base.id) : new Set<string>();
+}
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setNameInvalid(false);
-    if (!name.trim()) {
-      setError(t('validation.nameRequired'));
-      setNameInvalid(true);
-      document.getElementById(nameId)?.focus();
-      return;
-    }
-    setBusy(true);
-    try {
-      if (isEdit) {
-        const fields: Record<string, unknown> = {};
-        if (name.trim() !== base!.name) fields.name = name.trim();
-        if (kind !== base!.kind) fields.kind = kind;
-        if ((parentId || null) !== base!.parentId) fields.parentId = parentId || null;
-        if (Object.keys(fields).length)
-          await api.patchLocation(base!.id, { baseVersion: base!.version, fields });
-        invalidate();
-        toast(t('locations.updated'));
-        onSaved(base!.id);
-      } else {
-        const before = new Set(all.map((l) => l.id));
-        const tree = await api.createLocation({ parentId: parentId || null, name: name.trim(), kind });
-        invalidate();
-        toast(t('locations.created', { name: name.trim() }));
-        onSaved(tree.items.find((l) => !before.has(l.id))?.id);
-      }
-    } catch (err) {
-      setError(errorText(err, t));
-    } finally {
-      setBusy(false);
-    }
+/** The books without a place. Choosing some turns every board into a place to put them. */
+function Tray({
+  total,
+  selected,
+  onSelect,
+  disabled,
+}: {
+  total: number;
+  selected: ReadonlyMap<string, Move>;
+  onSelect: (s: ReadonlyMap<string, Move>) => void;
+  disabled: boolean;
+}) {
+  const { t } = useI18n();
+  const list = useInfiniteQuery({
+    queryKey: [...keys.library, 'tray'],
+    queryFn: ({ pageParam }) => api.library({ location: 'none', limit: IN_TRAY, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, p) => n + p.items.length, 0);
+      return last.items.length && loaded < last.total ? loaded : undefined;
+    },
+  });
+  // A page boundary may move while paging: each copy once.
+  const copies = [
+    ...new Map(
+      copiesAt(list.data?.pages.flatMap((p) => p.items) ?? [], null).map((x) => [x.copy.id, x]),
+    ).values(),
+  ];
+  const n = selected.size;
+
+  function toggle(c: Move) {
+    const next = new Map(selected);
+    if (!next.delete(c.id)) next.set(c.id, { id: c.id, version: c.version });
+    onSelect(next);
   }
 
   return (
-    <Modal
-      title={isEdit ? t('locations.editTitle', { name: base!.name }) : t('locations.newTitle')}
-      onClose={onClose}
-      dirty={dirty}
-      footer={
-        <>
-          <DialogCancel>{t('common.cancel')}</DialogCancel>
-          <button className="btn primary" form="loc-form" disabled={busy}>
-            <BusyLabel busy={busy} busyText={t('common.saving')}>
-              {t('common.save')}
+    <section className="tray" aria-label={t('locations.tray')}>
+      <div className="tray-text">
+        <h2>{t(total === 1 ? 'now.unplaced.one' : 'now.unplaced.other', { n: total })}</h2>
+        <p className="muted" role="status">
+          {n
+            ? t(n === 1 ? 'locations.chosen.one' : 'locations.chosen.other', { n })
+            : t('locations.trayHint')}
+        </p>
+        <div className="actions tight">
+          {copies.length > 1 && n < copies.length && (
+            <button
+              type="button"
+              className="btn sm"
+              disabled={disabled}
+              onClick={() =>
+                onSelect(new Map(copies.map(({ copy }) => [copy.id, { id: copy.id, version: copy.version }])))
+              }
+            >
+              {t('locations.chooseAll')}
+            </button>
+          )}
+          {n > 0 && (
+            <button type="button" className="btn sm" disabled={disabled} onClick={() => onSelect(new Map())}>
+              {t('common.cancel')}
+            </button>
+          )}
+        </div>
+      </div>
+      {list.isError && <ErrorState compact error={list.error} onRetry={() => void list.refetch()} />}
+      <div className="tray-books">
+        {copies.map(({ item, copy }) => (
+          <button
+            key={copy.id}
+            type="button"
+            className="pick"
+            aria-pressed={selected.has(copy.id)}
+            aria-label={[item.title, item.authors.join(', ')].filter(Boolean).join(', ')}
+            title={item.title}
+            disabled={disabled}
+            onClick={() => toggle(copy)}
+          >
+            <Cover
+              assetId={item.coverAssetId}
+              title={item.title}
+              authors={item.authors}
+              seed={item.editionId}
+              decorative
+            />
+          </button>
+        ))}
+        {list.hasNextPage && (
+          <button
+            type="button"
+            className="btn sm"
+            disabled={list.isFetchingNextPage}
+            onClick={() => void list.fetchNextPage()}
+          >
+            <BusyLabel busy={list.isFetchingNextPage} busyText={t('common.loading')}>
+              {t('locations.moreBooks')}
             </BusyLabel>
           </button>
-        </>
-      }
-    >
-      <form id="loc-form" className="fgrid" onSubmit={submit} noValidate>
-        <label className="span2">
-          {t('locations.name')}
-          <input
-            id={nameId}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t('locations.namePlaceholder')}
-            {...nameError.props}
-          />
-          {nameError.message}
-        </label>
-        <label>
-          {t('locations.kind')}
-          <select value={kind} onChange={(e) => setKind(e.target.value as LocationKind)}>
-            {LOCATION_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {t(`locationKind.${k}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t('locations.inside')}
-          <select value={parentId} onChange={(e) => setParentId(e.target.value)}>
-            <option value="">{t('locations.noParent')}</option>
-            {all
-              .filter((l) => !forbidden.has(l.id))
-              .map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.path.join(' › ')}
-                </option>
-              ))}
-          </select>
-        </label>
-        {error && (
-          <div className="span2">
-            <Banner kind="err">{error}</Banner>
-          </div>
         )}
-      </form>
-    </Modal>
+      </div>
+    </section>
+  );
+}
+
+function Case({
+  furniture,
+  room,
+  organizing,
+  onEdit,
+  onDelete,
+  onPut,
+  placing,
+}: {
+  furniture: Furniture;
+  room: string;
+  organizing: boolean;
+  onEdit: (e: Editing) => void;
+  onDelete: (l: Place) => void;
+  onPut?: (l: Place) => Promise<unknown>;
+  placing: boolean;
+}) {
+  const { t } = useI18n();
+  const { loc, boards } = furniture;
+  return (
+    <section className="case" aria-label={room ? `${loc.name}, ${room}` : loc.name}>
+      <h2>
+        {loc.name} {room && <span className="muted">{room}</span>}
+      </h2>
+      {organizing && !furniture.isRoom && (
+        <div className="actions tight">
+          <button
+            type="button"
+            className="btn sm ghost"
+            onClick={() => onEdit({ kind: 'create', as: 'shelf', parent: loc })}
+          >
+            {t('locations.addShelf')}
+          </button>
+          <EditDelete loc={loc} onEdit={onEdit} onDelete={onDelete} />
+        </div>
+      )}
+      <div className="case-frame">
+        {boards.map((b) => (
+          <BoardRow key={b.loc.id} board={b} onPut={onPut} placing={placing}>
+            {organizing && b.label && <EditDelete loc={b.loc} onEdit={onEdit} onDelete={onDelete} />}
+          </BoardRow>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** True once the element has been near the window: a large house does not ask for every board at once. */
+function useSeen(ref: React.RefObject<HTMLElement | null>) {
+  const [seen, setSeen] = useState(typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (seen || !ref.current) return;
+    // Those in sight do not wait for the observer, which only reports once the page paints a frame.
+    if (ref.current.getBoundingClientRect().top < innerHeight + NEAR) return setSeen(true);
+    const o = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setSeen(true), {
+      rootMargin: `${NEAR}px`,
+    });
+    o.observe(ref.current);
+    return () => o.disconnect();
+  }, [seen, ref]);
+  return seen;
+}
+
+function BoardRow({
+  board: { loc, label },
+  onPut,
+  placing,
+  children,
+}: {
+  board: Board;
+  onPut?: (l: Place) => Promise<unknown>;
+  placing: boolean;
+  children?: React.ReactNode;
+}) {
+  const { t } = useI18n();
+  const el = useRef<HTMLDivElement>(null);
+  const seen = useSeen(el);
+  const n = loc.directCount;
+  const list = useQuery({
+    queryKey: [...keys.library, 'board', loc.id],
+    queryFn: () => api.library({ location: loc.id, deep: false, sort: 'author', limit: ON_BOARD }),
+    enabled: seen && n > 0,
+  });
+  const copies = n ? copiesAt(list.data?.items ?? [], loc.id) : [];
+  const more = list.data ? n - copies.length : 0;
+  const count = n
+    ? t(n === 1 ? 'locations.bookCount.one' : 'locations.bookCount.other', { n })
+    : t('locations.emptyBoard');
+  const url = `/?location=${loc.id}`;
+  return (
+    <div className="board" ref={el}>
+      <div className="board-label">
+        {/* Everything standing here, as a list: the library filtered by the place. */}
+        <Link id={boardId(loc)} to={url} aria-label={`${label || loc.name}, ${count}`}>
+          {label && <b>{label}</b>} <span>{count}</span>
+        </Link>
+        {children && <span className="board-actions">{children}</span>}
+      </div>
+      {list.isError && <ErrorState compact error={list.error} onRetry={() => void list.refetch()} />}
+      <div className={`board-books ${n ? '' : 'none'}`} aria-busy={n > 0 && list.isPending}>
+        {copies.map(({ item, copy }) => (
+          <Spine key={copy.id} item={item} />
+        ))}
+        {more > 0 && (
+          <button type="button" className="btn sm" onClick={() => navigate(url)}>
+            {t('locations.andMore', { n: more })}
+          </button>
+        )}
+      </div>
+      {onPut && (
+        <button
+          type="button"
+          className="board-put"
+          disabled={placing}
+          aria-label={t('locations.putIn', { place: label ? loc.path.slice(-2).join(' › ') : loc.name })}
+          onClick={() => void onPut(loc)}
+        >
+          <span>{t('locations.putHere')}</span>
+        </button>
+      )}
+    </div>
   );
 }

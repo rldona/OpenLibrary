@@ -29,7 +29,7 @@ export function workReadingStatus(
 }
 
 // ---------- Library listing ----------
-export const LIBRARY_SORTS = ['title', 'author', 'acquired', 'location', 'added'] as const;
+export const LIBRARY_SORTS = ['title', 'author', 'acquired', 'location', 'added', 'rating'] as const;
 /** Books whose cover needs attention: without one, or with one too small to look sharp. */
 export const COVER_FILTERS = ['none', 'small'] as const;
 export type CoverFilter = (typeof COVER_FILTERS)[number];

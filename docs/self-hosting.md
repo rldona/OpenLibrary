@@ -116,7 +116,7 @@ The current state is not deleted: it is set aside as `library.db.before-restore-
 
 **Recommended drill** after installing: take a backup, change the password, restore and check the previous one is back. The same steps run automatically in the server tests (`apps/server/test/restore-drill.test.ts`).
 
-The web's **Import and export** page shows when the last backup finished (from `backups/last-success`, written by `backup.sh`) and warns if it is older than 3 days (9 for the in-process weekly schedule). From there you can also download the full export (zip with every record and cover): keep one outside the PC from time to time. Importing it into a new installation is the logical restore (design document §9).
+The web's **Settings → Backups and transfers** page shows when the last backup finished (from `backups/last-success`, written by `backup.sh`) and warns if it is older than 3 days (9 for the in-process weekly schedule). From there you can also download the full export (zip with every record and cover): keep one outside the PC from time to time. Importing it into a new installation is the logical restore (design document §9).
 
 ## 7. Day-to-day operation
 

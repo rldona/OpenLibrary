@@ -22,7 +22,7 @@ export function Data() {
     <>
       <div className="vh">
         <div>
-          <h1 tabIndex={-1}>{t('nav.data')}</h1>
+          <h1 tabIndex={-1}>{t('settings.data')}</h1>
           <p className="sub">{t('data.subtitle')}</p>
         </div>
       </div>
@@ -30,7 +30,7 @@ export function Data() {
         <Backups />
         <DriveBackups />
         <section className="panel">
-          <h3>{t('data.export')}</h3>
+          <h2>{t('data.export')}</h2>
           <p className="muted">{t('data.exportHint')}</p>
           <div className="data-actions">
             <a className="btn primary" href={`${API_PREFIX}/export/full`} download>
@@ -54,7 +54,7 @@ function Backups() {
   if (!q.data)
     return (
       <section className="panel">
-        <h3>{t('data.backups')}</h3>
+        <h2>{t('data.backups')}</h2>
         {q.isError ? (
           <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />
         ) : (
@@ -65,7 +65,7 @@ function Backups() {
   const { lastSuccessAt, stale } = q.data;
   return (
     <section className="panel">
-      <h3>{t('data.backups')}</h3>
+      <h2>{t('data.backups')}</h2>
       {stale ? (
         <Banner kind="warn">
           {lastSuccessAt
@@ -111,7 +111,7 @@ function Import() {
 
   return (
     <section className="panel">
-      <h3>{t('data.import')}</h3>
+      <h2>{t('data.import')}</h2>
       <p className="muted">{t('data.importHint')}</p>
       <div className="data-actions">
         <label className="btn file">

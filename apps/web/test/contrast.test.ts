@@ -5,13 +5,14 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { PALETTES } from '../src/components/ui';
 
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 
 const DARK = '@media (prefers-color-scheme: dark)';
-/** The custom properties declared in the first `:root { … }` block after `from`. */
+/** The custom properties declared in the first `:root… { … }` block after `from`. */
 function rootTokens(from: number): Record<string, string> {
-  const start = css.indexOf(':root {', from);
+  const start = css.indexOf(':root', from);
   const block = css.slice(start, css.indexOf('}', start));
   return Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
 }
@@ -36,6 +37,12 @@ const contrast = (a: string, b: string) => {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi! + 0.05) / (lo! + 0.05);
 };
+
+it('the dark theme chosen in Settings is the same as the system one', () => {
+  const chosen = rootTokens(css.indexOf(":root[data-theme='dark']"));
+  expect(chosen).toEqual(rootTokens(css.indexOf(DARK)));
+  expect(Object.keys(chosen).length).toBeGreaterThan(30);
+});
 
 const SURFACES = ['background', 'surface', 'surface-container-high', 'surface-container-highest'];
 
@@ -86,6 +93,11 @@ describe.each([
     expect(color(theme, 'accent')).toBe(color(theme, 'primary'));
     expect(color(theme, 'muted')).toBe(color(theme, 'on-surface-variant'));
   });
+});
+
+it('has readable generated covers and spines', () => {
+  for (const [cloth, ink] of PALETTES)
+    expect(contrast(cloth, ink), `${ink} on ${cloth}`).toBeGreaterThanOrEqual(4.5);
 });
 
 it('steps the surface containers away from the page', () => {

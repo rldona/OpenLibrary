@@ -7,6 +7,7 @@ import type {
   EbookPatch,
   EbookSource,
 } from '@openlibrary/contracts/client';
+import { EbookFolder } from '../src/pages/EbookFolder';
 import { Ebooks } from '../src/pages/Ebooks';
 import { fmtAgo, fmtBytes } from '../src/lib/format';
 import { axeViolations, renderUi, setWidth } from './render';
@@ -120,6 +121,13 @@ const renderPage = () =>
     </main>,
   );
 
+const renderFolder = () =>
+  renderUi(
+    <main>
+      <EbookFolder />
+    </main>,
+  );
+
 const realMatchMedia = window.matchMedia;
 beforeEach(() => {
   setWidth(1280);
@@ -190,29 +198,49 @@ describe('Ebooks', () => {
     await waitFor(() => expect(calls).toContain('POST /ebooks/source/confirm {"action":"keep"}'));
   });
 
-  it('disconnecting asks what to do with the list', async () => {
+  it('the folder is in Settings: disconnecting asks what to do with the list', async () => {
     const calls = serve({}, { folder: null });
-    renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Folder' }));
+    const page = renderPage();
+    fireEvent.click(await screen.findByRole('link', { name: 'Folder' }));
+    expect(location.pathname).toBe('/settings/ebooks');
+    page.unmount();
+    renderFolder();
     fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(await axeViolations(dialog)).toEqual([]);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Keep the list' }));
     await waitFor(() => expect(calls).toContain('DELETE /ebooks/source?list=keep'));
     expect(await screen.findByText(/no longer updated/)).toBeTruthy();
+    // And the steps to connect another one.
+    expect(await screen.findByRole('button', { name: 'Libros' })).toBeTruthy();
+  });
+
+  it('says what is missing when the server lost its key, and keeps the folder', async () => {
+    serve({ available: false, email: null });
+    renderFolder();
+    expect(await screen.findByText(/GOOGLE_SERVICE_ACCOUNT_KEY/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Change folder' })).toBeNull();
+    expect(screen.queryByText(/Shared with/)).toBeNull();
+  });
+
+  it('changes the folder for another one', async () => {
+    const calls = serve({});
+    renderFolder();
+    fireEvent.click(await screen.findByRole('button', { name: 'Change folder' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Libros' }));
+    await waitFor(() => expect(calls).toContain('PUT /ebooks/source {"folder":"abc"}'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Libros' })).toBeNull());
   });
 
   it('explains how to bring the covers of OpenReader, and counts them once they come', async () => {
     serve({});
-    const { unmount } = renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Folder' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/share its “OpenReader\/Común” folder/).textContent).toContain(EMAIL);
-    expect(await axeViolations(dialog)).toEqual([]);
+    const { unmount } = renderFolder();
+    expect((await screen.findByText(/share its “OpenReader\/Común” folder/)).textContent).toContain(EMAIL);
+    expect(await axeViolations(screen.getByRole('main'))).toEqual([]);
     unmount();
     serve({ openReader: { covers: 3, changedAt: null } });
-    renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Folder' }));
+    renderFolder();
     expect(await screen.findByText(/3 books show the cover/)).toBeTruthy();
   });
 

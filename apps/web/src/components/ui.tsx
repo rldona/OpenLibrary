@@ -4,9 +4,15 @@ import { useI18n } from '../i18n';
 
 // ---------- Icons (24×24 strokes) ----------
 const PATHS: Record<string, string> = {
+  back: 'M19 12H5M12 19l-7-7 7-7',
   book: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5',
   ebook: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM9 7h6M9 11h6M11 18.5h2',
   tree: 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 10h6',
+  spines: 'M4 4h4v16H4zM10 4h4v16h-4zM16.2 5l3.6-.9 3 15-3.6.9z',
+  shelves: 'M3 3v18M21 3v18M3 11h18M3 20h18M7 11V5M11 11V6M15 20v-5',
+  bookmark: 'M6 3h12v18l-6-4.5L6 21z',
+  sliders:
+    'M3 7h9M18 7h3M3 17h3M12 17h9M15 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM9 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 10h.1a2 2 0 1 1 0 4H21a1.7 1.7 0 0 0-1.6 1z',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5',
   plus: 'M12 5v14M5 12h14',
@@ -58,43 +64,49 @@ export function Icon({ name, size = 18 }: { name: keyof typeof PATHS | string; s
   );
 }
 
-/** App icon: the accent-orange tile with the dark panel and the orange shelf of books, the same artwork as the favicon and the Android launcher. */
+/** Three books on a shelf, one with a reading ribbon: the same artwork as the favicon. */
 export function Logo({ size = 30, className }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" className={className} aria-hidden>
-      <rect width="32" height="32" rx="7" fill="#e2925f" />
-      <g transform="translate(0 1)">
-        <rect x="4.9" y="5.4" width="22.2" height="19.2" rx="2.4" fill="#1a120c" />
-        <g transform="translate(3.49 7.13) scale(.2274 .2414)" fill="#e2925f">
-          <path d="M14 0h15v62h12v8H14z" />
-          <rect x="47" y="2" width="6" height="68" rx="1.5" transform="rotate(-14 50 70)" />
-          <rect x="60" y="6" width="13" height="64" rx="2" transform="rotate(-13 66.5 70)" />
-          <rect x="81" y="10" width="15" height="60" rx="2" transform="rotate(-17.5 88.5 70)" />
-        </g>
-      </g>
+    <svg width={size} height={size} viewBox="0 0 30 30" className={className} aria-hidden>
+      <rect x="1" y="3" width="7" height="22" fill="#1f5f6b" />
+      <rect x="9" y="7" width="5" height="18" fill="#d9a72e" />
+      <rect x="15" y="1" width="8" height="24" fill="#7a2b2e" />
+      <rect y="25" width="30" height="4" fill="var(--shelf)" />
+      <path d="M17 1h4v11l-2-2-2 2z" fill="#f0593d" />
     </svg>
   );
 }
 
 // ---------- Cover ----------
-const PALETTES = [
-  ['#7a2e2e', '#e8c07d', '#fdf6e9'],
-  ['#1f3a5f', '#e9b44c', '#f4efe6'],
-  ['#2f4f3a', '#d9a441', '#f3eee2'],
-  ['#3b2a4f', '#f0a04b', '#f6f0ff'],
-  ['#0f4c5c', '#e36414', '#fbf5ec'],
-  ['#5c3d2e', '#c9a227', '#f7efe1'],
-  ['#264653', '#e9c46a', '#f1faee'],
-  ['#283618', '#dda15e', '#fefae0'],
-  ['#3d405b', '#f2cc8f', '#f4f1de'],
-  ['#6d2e46', '#d5b9b2', '#fbf0ec'],
-  ['#14213d', '#fca311', '#e5e5e5'],
+/** Cloth and ink of the generated covers and of every spine: at least 4.5:1 (contrast.test.ts). */
+export const PALETTES = [
+  ['#7a2b2e', '#fbede4'],
+  ['#1e2f55', '#f3ebd6'],
+  ['#d9a72e', '#241a05'],
+  ['#1f5f6b', '#f1f6f4'],
+  ['#e9e1cc', '#2a2118'],
+  ['#1d1d1f', '#f2c14e'],
+  ['#db6b35', '#1e0d04'],
+  ['#93a98e', '#132016'],
+  ['#dc979d', '#33101a'],
+  ['#4b2f55', '#f4e6ee'],
+  ['#8db3cf', '#0e2233'],
+  ['#f5f4ef', '#a32a1c'],
+  ['#2f5a3c', '#f2ebcb'],
 ] as const;
 const hash = (s: string) => {
   let h = 2166136261;
   for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  return Math.abs(h);
+  // Mixed once more: similar titles must not end up in the same few colours.
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  return (h ^ (h >>> 13)) >>> 0;
 };
+/** What a book is drawn with when there is no picture of it: always the same for the same book. */
+export function bookLook(title: string, seed = '') {
+  const h = hash(seed + title);
+  const [cloth, ink] = PALETTES[h % PALETTES.length]!;
+  return { cloth, ink, h };
+}
 
 /**
  * The real cover if there is one; otherwise a cover generated from the title (no image never breaks the UI).
@@ -143,13 +155,12 @@ export function Cover(props: {
       </div>
     );
   }
-  const h = hash((props.seed ?? '') + props.title);
-  const [bg, ac, ink] = PALETTES[h % PALETTES.length]!;
-  const style = (h >> 4) % 4;
+  const { cloth, ink, h } = bookLook(props.title, props.seed);
+  const style = (h >>> 4) % 5;
   return (
     <div
       className={`cover gen s${style} ${props.provisional ? 'prov' : ''} ${props.className ?? ''}`}
-      style={{ '--bg': bg, '--ac': ac, '--ink': ink } as React.CSSProperties}
+      style={{ '--cloth': cloth, '--cover-ink': ink } as React.CSSProperties}
       role={props.decorative ? undefined : 'img'}
       aria-label={props.decorative ? undefined : t('cover.generated', { title: props.title })}
       aria-hidden={props.decorative || undefined}

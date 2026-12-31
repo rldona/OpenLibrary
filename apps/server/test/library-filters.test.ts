@@ -75,6 +75,16 @@ describe('library filters', () => {
     expect(page.total).toBe(2);
     expect(page.items.map((i: { publisher: string }) => i.publisher).sort()).toEqual(['Ace', 'Debolsillo']);
     expect((await c.get('/library?reading=pending')).body.total).toBe(0);
+    // Every edition of the work carries its status.
+    expect(page.items.map((i: { readingStatus: string }) => i.readingStatus)).toEqual(['read', 'read']);
+    // The version of a copy is what moving it from the list needs.
+    const moved = await c.patch(`/copies/${first.copyId}`, {
+      baseVersion: page.items
+        .flatMap((i: { copies: { id: string; version: number }[] }) => i.copies)
+        .find((x: { id: string }) => x.id === first.copyId).version,
+      fields: { locationId: null },
+    });
+    expect(moved.status).toBe(200);
     // Combined with other filters.
     expect(await titles(c, 'reading=read&language=es')).toEqual(['Dune']);
     expect((await c.get('/library?reading=read&language=fr')).body.total).toBe(0);
@@ -122,6 +132,11 @@ describe('library filters', () => {
 
     await c.post('/reading-sessions', { copyId: dune.copyId, status: 'read', rating: 4.5 });
     expect((await c.get('/library?favorite=true')).body.items[0].rating).toBe(4.5);
+    // By rating: the best first, those without one last.
+    const best = (await c.get('/library?sort=rating')).body.items.map((i: { rating: number }) => i.rating);
+    expect(best[0]).toBe(4.5);
+    expect(best.slice(1).every((r: number | null) => r === null)).toBe(true);
+    expect(best.length).toBeGreaterThan(1);
 
     const off = await c.del(`/works/${dune.workId}/favorite`);
     expect(off.body.work.favorite).toBe(false);

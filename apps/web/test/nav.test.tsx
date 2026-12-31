@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import { MainNav } from '../src/components/nav';
+import { Brand, MainNav, SettingsLink } from '../src/components/nav';
 import { useNavMode } from '../src/lib/media';
 import { axeViolations, renderUi, setWidth } from './render';
 
@@ -12,73 +12,56 @@ afterEach(() => {
 function Nav() {
   const mode = useNavMode();
   return (
-    <div data-mode={mode}>
-      <MainNav mode={mode} view="wishlist" counts={{ wishlist: 2, locations: 15 }} onSignOut={vi.fn()} />
-    </div>
+    <header data-mode={mode}>
+      <Brand mode={mode} />
+      <MainNav mode={mode} view="wishlist" onAdd={onAdd} />
+      <SettingsLink view="covers" />
+    </header>
   );
 }
+const onAdd = vi.fn();
+const mode = () => document.querySelector('[data-mode]')!.getAttribute('data-mode');
 
 /** Checks the navigation's links by accessible name, in order. */
 function expectLinks(names: string[]) {
   const nav = within(screen.getByRole('navigation', { name: 'Main menu' }));
-  const links = nav.getAllByRole('link');
-  expect(links).toHaveLength(names.length);
-  names.forEach((name, i) => expect(nav.getByRole('link', { name })).toBe(links[i]));
+  expect(nav.getAllByRole('link').map((l) => l.textContent)).toEqual(names);
 }
 
 describe('adaptive navigation', () => {
-  it('is a bottom bar with the six main destinations below 600 px', async () => {
+  it('is a bottom bar with "Add book" in the middle below 900 px', async () => {
     setWidth(375);
     const { container } = renderUi(<Nav />);
-    expect(container.querySelector('[data-mode]')!.getAttribute('data-mode')).toBe('bar');
+    expect(mode()).toBe('bar');
     expect(container.querySelector('.bottom-bar')).toBeTruthy();
-    expectLinks(['Library', 'Favorites', 'Locations 15', 'Wishlist 2', 'Statistics', 'Settings']);
-    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
-    expect(screen.getByRole('link', { name: /Wishlist/ }).getAttribute('aria-current')).toBe('page');
+    expectLinks(['Library', 'Locations', 'Wishlist', 'Statistics']);
+    expect(container.querySelector('.bottom-bar')!.children[2]).toBe(
+      screen.getByRole('button', { name: 'Add book' }),
+    );
+    screen.getByRole('button', { name: 'Add book' }).click();
+    expect(onAdd).toHaveBeenCalledOnce();
+    expect(screen.getByRole('link', { name: 'Wishlist' }).getAttribute('aria-current')).toBe('page');
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
-  it('is a rail with short labels and badges from 600 to 1199 px', () => {
-    setWidth(800);
+  it('is in the header from 900 px', async () => {
+    setWidth(900);
     const { container } = renderUi(<Nav />);
-    expect(container.querySelector('.side.rail')).toBeTruthy();
-    expectLinks([
-      'Library',
-      'Ebooks',
-      'Favorites',
-      'Locations 15',
-      'Wishlist 2',
-      'Statistics',
-      'Covers',
-      'Data',
-      'Settings',
-    ]);
-    expect(container.querySelector('.badge-n')!.textContent).toBe('15');
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
-  });
-
-  it('on the bottom bar, the ebooks are part of the library', () => {
-    setWidth(375);
-    renderUi(<MainNav mode="bar" view="ebooks" counts={{}} onSignOut={vi.fn()} />);
-    expect(screen.getByRole('link', { name: 'Library' }).getAttribute('aria-current')).toBe('page');
-  });
-
-  it('is the side menu from 1200 px', () => {
-    setWidth(1280);
-    const { container } = renderUi(<Nav />);
-    expect(container.querySelector('.side:not(.rail)')).toBeTruthy();
+    expect(mode()).toBe('top');
+    expect(container.querySelector('.top-nav')).toBeTruthy();
     expect(container.querySelector('.brand')!.textContent).toBe('OpenLibrary');
-    expectLinks([
-      'Library',
-      'Ebooks',
-      'Favorites',
-      'Locations 15',
-      'Wish list 2',
-      'Statistics',
-      'Covers',
-      'Import and export',
-      'Settings',
-    ]);
-    expect(container.querySelector('.badge-n')).toBeNull();
+    expectLinks(['Library', 'Locations', 'Wishlist', 'Statistics']);
+    expect(await axeViolations(document.body)).toEqual([]);
+  });
+
+  it('counts the ebooks as the library, and covers as settings', () => {
+    renderUi(
+      <>
+        <MainNav mode="top" view="ebooks" onAdd={onAdd} />
+        <SettingsLink view="covers" />
+      </>,
+    );
+    expect(screen.getByRole('link', { name: 'Library' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
   });
 });

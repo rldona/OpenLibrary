@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, ApiError, errorText } from '../api';
-import { Icon, Logo } from '../components/ui';
-import { LanguageSwitch, useI18n } from '../i18n';
+import { Gate } from '../components/gate';
+import { Icon } from '../components/ui';
+import { useI18n } from '../i18n';
 import { getPasskey, passkeysSupported, wasCancelled } from '../lib/passkeys';
 
 /**
@@ -61,15 +62,8 @@ export function Login({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div className="center-card">
-      <form className="panel narrow" onSubmit={submit}>
-        <div className="row-between">
-          <div className="brand">
-            <Logo className="logo" />
-            OpenLibrary
-          </div>
-          <LanguageSwitch />
-        </div>
+    <Gate>
+      <form onSubmit={submit}>
         <h1>{t('login.title')}</h1>
         <p className="muted">{offerPasskey ? t('login.subtitlePasskey') : t('login.subtitle')}</p>
         {offerPasskey && (
@@ -130,6 +124,6 @@ export function Login({ onDone }: { onDone: () => void }) {
           </button>
         )}
       </form>
-    </div>
+    </Gate>
   );
 }
