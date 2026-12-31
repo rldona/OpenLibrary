@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import {
   generateAuthenticationOptions,
@@ -22,11 +22,11 @@ export type PasskeyConfig = {
   origins: string[];
 };
 
-type Ceremony = { kind: 'register' | 'login'; challenge: string; sessionId?: string; expiresAt: number };
+type Ceremony = { challenge: string; sessionId: string; expiresAt: number };
 
 /** A ceremony must be finished within this time; its challenge is then forgotten. */
 export const CEREMONY_TTL_MS = 5 * 60_000;
-/** Bounds the challenges kept in memory (anyone can ask for sign-in options). */
+/** Bounds the registrations kept in memory. */
 const MAX_CEREMONIES = 500;
 export const RECOVERY_CODE_COUNT = 10;
 /** 32 characters without look-alikes (no i, l, o, 1): 5 bits each. */
@@ -40,10 +40,15 @@ export class PasskeyError extends Error {}
 /**
  * Passkeys of the single owner: WebAuthn registration and authentication (discoverable credentials,
  * user verification required) and the recovery codes that go with them. No external service.
- * Challenges live in memory: single use, short-lived, one server process.
+ * Challenges are single use, short-lived and of one server process. Registrations live in memory. Sign-ins,
+ * which anyone can start, keep nothing until they succeed: their challenge is worked out again from the
+ * ceremony's id, so a stranger asking for thousands cannot push out the owner's.
  */
 export class PasskeyService {
   private readonly ceremonies = new Map<string, Ceremony>();
+  private readonly secret = randomBytes(32);
+  /** Sign-ins that succeeded, until they expire: they cannot be used again. */
+  private readonly used = new Map<string, number>();
 
   constructor(
     private readonly db: Db,
@@ -98,7 +103,7 @@ export class PasskeyService {
       timeout: CEREMONY_TTL_MS,
     });
     return {
-      ceremonyId: this.begin({ kind: 'register', challenge: options.challenge, sessionId }),
+      ceremonyId: this.begin({ challenge: options.challenge, sessionId }),
       options: json(options),
     };
   }
@@ -109,7 +114,7 @@ export class PasskeyService {
     response: unknown,
     name: string | undefined,
   ): Promise<{ passkey: Passkey; recoveryCodes: string[] | null }> {
-    const c = this.take(ceremonyId, 'register');
+    const c = this.take(ceremonyId);
     if (c.sessionId !== sessionId) throw new PasskeyError('ceremony of another session');
     const r = await verifyRegistrationResponse({
       response: response as RegistrationResponseJSON,
@@ -147,29 +152,28 @@ export class PasskeyService {
 
   // ---------- Authentication (web sign-in and device registration) ----------
   async authenticationOptions(): Promise<CeremonyOptions> {
+    const ceremonyId = `${(this.now().getTime() + CEREMONY_TTL_MS).toString(36)}.${randomBytes(16).toString('base64url')}`;
     const options = await generateAuthenticationOptions({
+      challenge: this.loginChallenge(ceremonyId),
       rpID: this.config.rpId,
       // Discoverable credentials: the authenticator offers the owner's passkey by itself.
       allowCredentials: [],
       userVerification: 'required',
       timeout: CEREMONY_TTL_MS,
     });
-    return {
-      ceremonyId: this.begin({ kind: 'login', challenge: options.challenge }),
-      options: json(options),
-    };
+    return { ceremonyId, options: json(options) };
   }
 
   /** Verifies a sign-in; throws [PasskeyError] on any failure. Updates the signature counter. */
   async verifyAuthentication(ceremonyId: string, response: unknown): Promise<PasskeyRow> {
-    const c = this.take(ceremonyId, 'login');
+    const expiresAt = this.openLogin(ceremonyId);
     const answer = response as AuthenticationResponseJSON;
     const id = typeof answer?.id === 'string' ? answer.id : '';
     const row = this.db.select().from(passkeys).where(eq(passkeys.id, id)).get();
     if (!row) throw new PasskeyError('unknown credential');
     const r = await verifyAuthenticationResponse({
       response: answer,
-      expectedChallenge: c.challenge,
+      expectedChallenge: isoBase64URL.fromBuffer(this.loginChallenge(ceremonyId)),
       expectedOrigin: this.config.origins,
       expectedRPID: this.config.rpId,
       credential: {
@@ -184,6 +188,9 @@ export class PasskeyService {
       throw new PasskeyError((e as Error).message);
     });
     if (!r.verified) throw new PasskeyError('authentication not verified');
+    // Again: the same answer may have been sent twice at once.
+    this.openLogin(ceremonyId);
+    this.used.set(ceremonyId, expiresAt);
     const patch = {
       counter: r.authenticationInfo.newCounter,
       backedUp: r.authenticationInfo.credentialBackedUp,
@@ -237,11 +244,27 @@ export class PasskeyService {
     return id;
   }
 
+  /** Only this process can work it out, so an id that was made up is of no use. */
+  private loginChallenge(ceremonyId: string): Uint8Array<ArrayBuffer> {
+    return new Uint8Array(createHmac('sha256', this.secret).update(ceremonyId).digest());
+  }
+
+  /** When the sign-in expires; fails if it already did or was used. */
+  private openLogin(ceremonyId: string): number {
+    const t = this.now().getTime();
+    for (const [id, expiresAt] of this.used) if (expiresAt <= t) this.used.delete(id);
+    const expiresAt = parseInt(/^([0-9a-z]{1,11})\.[\w-]{22}$/.exec(ceremonyId)?.[1] ?? '', 36);
+    if (!(expiresAt > t && expiresAt <= t + CEREMONY_TTL_MS) || this.used.has(ceremonyId)) {
+      throw new PasskeyError('unknown or expired ceremony');
+    }
+    return expiresAt;
+  }
+
   /** Single use: the challenge is forgotten whatever the outcome. */
-  private take(id: string, kind: Ceremony['kind']): Ceremony {
+  private take(id: string): Ceremony {
     const c = this.ceremonies.get(id);
     this.ceremonies.delete(id);
-    if (!c || c.kind !== kind || c.expiresAt <= this.now().getTime()) {
+    if (!c || c.expiresAt <= this.now().getTime()) {
       throw new PasskeyError('unknown or expired ceremony');
     }
     return c;

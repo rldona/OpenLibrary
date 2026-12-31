@@ -4,7 +4,7 @@ import { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import { BACKUP_STALE_DAYS, IMPORT_MAX_BYTES, ImportQuery, type BackupStatus } from '@openlibrary/contracts';
 import { parse } from '../errors.js';
-import { requireAuth } from '../auth/routes.js';
+import { requireSession } from '../auth/routes.js';
 import type { ExportService } from './export.js';
 import type { ImportService } from './import.js';
 
@@ -20,9 +20,7 @@ export async function portabilityRoutes(
   },
 ) {
   const { exporter, importer } = opts;
-  app.addHook('preHandler', async (req) => {
-    requireAuth(req);
-  });
+  requireSession(app);
   const day = () => opts.now().toISOString().slice(0, 10);
 
   app.get('/export/full', { compress: false }, async (_req, reply) =>

@@ -44,6 +44,16 @@ export function requireAuth(req: FastifyRequest): SessionRow {
   return req.session;
 }
 
+/**
+ * Every route of the plugin needs a session. It is checked before the body is read (a `preHandler` runs
+ * after): otherwise a stranger could make the server hold uploads of hundreds of megabytes in memory.
+ */
+export function requireSession(app: FastifyInstance): void {
+  app.addHook('preParsing', async (req) => {
+    requireAuth(req);
+  });
+}
+
 /** Resolves the session of every request. Installed at the root so every module sees it. */
 export function installSessionHook(app: FastifyInstance, auth: AuthService): void {
   app.decorateRequest('session', null);

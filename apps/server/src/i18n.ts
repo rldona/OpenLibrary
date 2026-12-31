@@ -95,6 +95,7 @@ const SERVER: Record<Lang, Dict> = {
     'errors.importEmpty': 'The file is empty.',
     'errors.importUnreadable':
       'This file cannot be read. Use an OpenLibrary export (zip or JSON) or a CSV file.',
+    'errors.importTooLarge': 'The contents of this zip are too large.',
     'errors.importNoLibrary': 'The zip does not contain library.json: it is not an OpenLibrary export.',
     'errors.importFormat': 'This is not a valid OpenLibrary export: {details}',
     'errors.importCsvHeader': 'The first row of the CSV must name the columns, with at least "title".',
@@ -227,6 +228,7 @@ const SERVER: Record<Lang, Dict> = {
     'errors.importEmpty': 'El archivo está vacío.',
     'errors.importUnreadable':
       'No se puede leer este archivo. Usa una exportación de OpenLibrary (zip o JSON) o un archivo CSV.',
+    'errors.importTooLarge': 'El contenido de este zip es demasiado grande.',
     'errors.importNoLibrary': 'El zip no contiene library.json: no es una exportación de OpenLibrary.',
     'errors.importFormat': 'No es una exportación válida de OpenLibrary: {details}',
     'errors.importCsvHeader': 'La primera fila del CSV debe nombrar las columnas, al menos «title».',

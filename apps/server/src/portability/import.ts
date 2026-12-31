@@ -33,6 +33,7 @@ import {
   Id,
   IMPORT_ENTITIES,
   IMPORT_ISSUES_MAX,
+  IMPORT_MAX_BYTES,
   READING_STATUSES,
   ReadingFields,
   RETIRE_REASONS,
@@ -47,18 +48,22 @@ import {
 } from '@openlibrary/contracts';
 import { getMeta, setMeta, type Db } from '../db/client.js';
 import { assets, copies, editions, locations, works } from '../db/schema.js';
-import { badRequest } from '../errors.js';
+import { badRequest, HttpError } from '../errors.js';
 import { tr } from '../i18n.js';
-import type { AssetService } from '../assets/service.js';
+import { MAX_UPLOAD_BYTES, type AssetService } from '../assets/service.js';
 import { recordChange, TABLES, type EntityName, type Tx } from '../catalog/changes.js';
 import { workDerived, type CatalogService } from '../catalog/service.js';
 import type { EbooksService } from '../ebooks/service.js';
 import { formatOf } from '../ebooks/group.js';
 import { authorSortKey, fold } from '../catalog/text.js';
-import { parseCsv } from './csv.js';
+import { cellText, parseCsv } from './csv.js';
 
 const ZOD_LOCALES = { en: z.locales.en(), es: z.locales.es() } as const;
 class Rollback extends Error {}
+
+/** What a zip may open into. */
+export const MAX_LIBRARY_BYTES = 128 * 1024 * 1024;
+const MAX_UNPACKED_BYTES = IMPORT_MAX_BYTES + MAX_LIBRARY_BYTES;
 
 type AssetRow = typeof assets.$inferInsert;
 type Source = ImportReport['source'];
@@ -159,11 +164,24 @@ export class ImportService {
 
   private async fromZip(buf: Buffer, opts: { dryRun: boolean; lang: Lang; sessionId: string | null }) {
     let files: Record<string, Uint8Array>;
+    let unpacked = 0;
     try {
       files = unzipSync(buf, {
-        filter: (f) => f.name === 'library.json' || /^assets\/[0-9a-f]{64}\.jpg$/.test(f.name),
+        filter: (f) => {
+          const cover = /^assets\/[0-9a-f]{64}\.jpg$/.test(f.name);
+          if (!cover && f.name !== 'library.json') return false;
+          // A small zip can open into gigabytes. Covers hardly compress: an export of ours is far below.
+          unpacked += f.originalSize;
+          if (
+            f.originalSize > (cover ? MAX_UPLOAD_BYTES : MAX_LIBRARY_BYTES) ||
+            unpacked > MAX_UNPACKED_BYTES
+          )
+            throw badRequest('errors.importTooLarge');
+          return true;
+        },
       });
-    } catch {
+    } catch (e) {
+      if (e instanceof HttpError) throw e;
       throw badRequest('errors.importUnreadable');
     }
     const lib = files['library.json'];
@@ -461,7 +479,7 @@ export class ImportService {
       for (const { line, cells } of rows) {
         const get = (k: string) => {
           const i = header.indexOf(k);
-          const v = i < 0 ? '' : (cells[i] ?? '').trim();
+          const v = i < 0 ? '' : cellText((cells[i] ?? '').trim());
           return v === '' ? null : v;
         };
         const list = (k: string) =>

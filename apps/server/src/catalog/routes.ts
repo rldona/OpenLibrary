@@ -17,15 +17,13 @@ import {
   WorkPatch,
 } from '@openlibrary/contracts';
 import { parse } from '../errors.js';
-import { requireAuth } from '../auth/routes.js';
+import { requireSession } from '../auth/routes.js';
 import type { CatalogService } from './service.js';
 
 /** Catalog routes. All of them require a session. */
 export async function catalogRoutes(app: FastifyInstance, opts: { catalog: CatalogService }) {
   const { catalog } = opts;
-  app.addHook('preHandler', async (req) => {
-    requireAuth(req);
-  });
+  requireSession(app);
   const sid = (req: { session: { id: string } | null }) => req.session?.id ?? null;
   const idParam = (req: FastifyRequest) => parse(Id, (req.params as { id: string }).id, req.lang);
 

@@ -157,7 +157,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
     shownPage.current = page;
     document.querySelector<HTMLElement>('#content h1')?.focus();
   }, [page]);
-  const { flush } = useSnackbar();
+  const { flush, show: toast } = useSnackbar();
 
   // If the session expires, any 401 goes back to the login screen, after trying the pending deletions.
   const qc = useQueryClient();
@@ -206,7 +206,12 @@ function Shell({ onLogout }: { onLogout: () => void }) {
   async function logout() {
     // Deletions still waiting for "Undo" reach the server while the session is valid.
     await flush({ timeoutMs: SIGN_OUT_FLUSH_MS });
-    await api.logout().catch(() => undefined);
+    try {
+      await api.logout();
+    } catch (e) {
+      // The session is still open: saying otherwise would leave it to whoever uses this browser next.
+      if (!(e instanceof ApiError && e.status === 401)) return toast(errorText(e, t), { kind: 'error' });
+    }
     navigate('/');
     onLogout();
   }
