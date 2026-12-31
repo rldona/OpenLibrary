@@ -25,6 +25,18 @@ const ALLOWED_HOSTS = [
   /^books\.googleapis\.com$/,
   /^is\d+-ssl\.mzstatic\.com$/, // Apple Books
 ];
+/** Photos and scans. Anything else sharp can open (SVG, PDF) is a document, with a parser of its own to attack. */
+const PICTURES = new Set(['jpeg', 'png', 'webp', 'gif', 'tiff', 'heif', 'avif']);
+/** By its first bytes, so the parser of an SVG never runs: those start with text. */
+const looksLikeText = (b: Buffer) =>
+  /^(\xef\xbb\xbf|\xff\xfe|\xfe\xff)?[\s\0]*</.test(b.toString('latin1', 0, 256));
+async function pictureMeta(img: Sharp, buf: Buffer): Promise<Metadata> {
+  if (looksLikeText(buf)) throw new Error('not a picture');
+  const meta = await img.metadata();
+  if (!PICTURES.has(meta.format)) throw new Error('not a picture');
+  return meta;
+}
+
 const hostAllowed = (u: URL) => u.protocol === 'https:' && ALLOWED_HOSTS.some((re) => re.test(u.hostname));
 
 export class AssetService {
@@ -63,7 +75,7 @@ export class AssetService {
     let meta: Metadata;
     try {
       img = sharp(buf, { failOn: 'error' }).rotate(); // honours the EXIF orientation of phone photos
-      meta = await img.metadata();
+      meta = await pictureMeta(img, buf);
     } catch {
       throw badRequest('errors.imageInvalid');
     }
@@ -105,7 +117,7 @@ export class AssetService {
   async importFile(id: string, buf: Buffer, write: boolean): Promise<typeof assets.$inferInsert | null> {
     let meta: Metadata;
     try {
-      meta = await sharp(buf, { failOn: 'error' }).metadata();
+      meta = await pictureMeta(sharp(buf, { failOn: 'error' }), buf);
     } catch {
       return null;
     }

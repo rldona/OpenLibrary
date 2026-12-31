@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { AssetId, CoverSearchParams, FetchAssetRequest, MetadataSearchParams } from '@openlibrary/contracts';
 import { HttpError, notFound, parse } from '../errors.js';
-import { requireAuth } from '../auth/routes.js';
+import { requireSession } from '../auth/routes.js';
 import type { LookupService } from '../lookup/service.js';
 import { MAX_UPLOAD_BYTES, type AssetService } from './service.js';
 
@@ -11,9 +11,7 @@ export async function assetAndLookupRoutes(
   opts: { assets: AssetService; lookup: LookupService },
 ) {
   const { assets, lookup } = opts;
-  app.addHook('preHandler', async (req) => {
-    requireAuth(req);
-  });
+  requireSession(app);
 
   // Binary image in the body (image/jpeg, image/png, image/webp…).
   app.addContentTypeParser(

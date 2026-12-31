@@ -8,14 +8,14 @@ import {
   EbookSourceInput,
   Id,
 } from '@openlibrary/contracts';
-import { requireAuth } from '../auth/routes.js';
+import { requireSession } from '../auth/routes.js';
 import { parse } from '../errors.js';
 import { tr } from '../i18n.js';
 import type { EbooksService } from './service.js';
 
 export async function ebookRoutes(app: FastifyInstance, opts: { ebooks: EbooksService }) {
   const { ebooks } = opts;
-  app.addHook('preHandler', async (req) => void requireAuth(req));
+  requireSession(app);
 
   app.get('/ebooks', async (req) => ebooks.list(parse(EbookQuery, req.query, req.lang)));
   app.get('/ebooks/facets', async (req) =>

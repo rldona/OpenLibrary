@@ -218,7 +218,12 @@ class MainActivity : FragmentActivity() {
         val enabled = runBlocking { container.lockSettings.current() }
         container.lock.onStart(enabled, System.currentTimeMillis())
         // The recent-apps thumbnail would show the library while the app is locked.
-        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!enabled)
+        // Before Android 13 only FLAG_SECURE hides it, and it also blocks screenshots.
+        when {
+            android.os.Build.VERSION.SDK_INT >= 33 -> setRecentsScreenshotEnabled(!enabled)
+            enabled -> window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            else -> window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     override fun onStop() {

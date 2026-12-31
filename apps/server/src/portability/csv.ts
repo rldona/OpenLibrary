@@ -51,10 +51,19 @@ function detectSeparator(text: string): ',' | ';' | '\t' {
   return best && best[1] > 0 ? best[0] : ',';
 }
 
+/**
+ * A spreadsheet runs a cell that starts like this as a formula, and titles may come from public catalogs. An
+ * apostrophe in front makes it text; one more goes before those already there, so reading it back is exact.
+ */
+const FORMULA = /^'*[=+\-@\t\r]/;
+const plainText = (s: string) => (FORMULA.test(s) ? `'${s}` : s);
+/** What the cell said before `toCsv`. */
+export const cellText = (s: string) => (s.startsWith("'") && FORMULA.test(s) ? s.slice(1) : s);
+
 const needsQuotes = /[",\r\n]/;
 const cellOf = (v: unknown): string => {
   if (v === null || v === undefined) return '';
-  const s = String(v);
+  const s = typeof v === 'string' ? plainText(v) : String(v);
   return needsQuotes.test(s) || /^\s|\s$/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
 };
 

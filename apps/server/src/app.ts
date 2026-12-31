@@ -13,6 +13,7 @@ import { forbidden, HttpError } from './errors.js';
 import { tr } from './i18n.js';
 import { PasskeyService } from './auth/passkeys.js';
 import { authRoutes, installSessionHook, requireAuth, SESSION_COOKIE } from './auth/routes.js';
+import { throttleKey } from './auth/throttleKey.js';
 import { AuthService, type Clock } from './auth/service.js';
 import { CatalogService } from './catalog/service.js';
 import { catalogRoutes } from './catalog/routes.js';
@@ -195,11 +196,12 @@ export async function buildApp(deps: {
     global: true,
     max: 600,
     timeWindow: '1 minute',
-    keyGenerator: (req) => req.clientIp,
+    keyGenerator: (req) => throttleKey(req.clientIp),
   });
 
   installSessionHook(app, auth);
-  app.addHook('preHandler', async (req) => checkCsrf(req, config));
+  // Before the body is read, like the session (requireSession).
+  app.addHook('preParsing', async (req) => checkCsrf(req, config));
 
   app.setErrorHandler((err, req, reply) => {
     const t = tr(req.lang);

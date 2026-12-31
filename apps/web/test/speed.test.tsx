@@ -57,6 +57,28 @@ describe('starting', () => {
   });
 });
 
+describe('signing out', () => {
+  const signOut = async () => {
+    history.replaceState(null, '', '/settings');
+    renderUi(<App />);
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Sign out' }))[0]!);
+  };
+
+  it('does not say it is done when the server did not hear it', async () => {
+    vi.spyOn(api, 'logout').mockRejectedValue(new TypeError('offline'));
+    await signOut();
+    expect((await screen.findAllByText('Cannot reach the server.')).length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText('Password')).toBeNull();
+    expect(localStorage.getItem('ol.signed-in')).toBe('1');
+  });
+
+  it('goes to the sign-in screen when it is, or when the session was already gone', async () => {
+    vi.spyOn(api, 'logout').mockRejectedValue(new ApiError(401, {}));
+    await signOut();
+    expect(await screen.findByLabelText('Password')).toBeTruthy();
+  });
+});
+
 describe('favorites', () => {
   it('marks the heart at once and asks for no list again', async () => {
     vi.spyOn(api, 'setFavorite').mockImplementation(never);

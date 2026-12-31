@@ -1,7 +1,7 @@
 import { isIPv4, isIPv6 } from 'node:net';
 
 /**
- * The key the login protections count by (lockout, admission gate, known addresses). An IPv4
+ * The key the login protections count by (lockout, admission gate, known addresses, rate limits). An IPv4
  * address is its own key. An IPv6 client normally controls a whole /64 (one home, one server), so
  * every IPv6 address counts as its /64 prefix: an attacker cannot get a fresh budget by switching
  * addresses inside it. IPv4-mapped IPv6 (`::ffff:a.b.c.d`) is the IPv4 address. Logs keep the full
