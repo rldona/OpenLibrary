@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { api } from '../src/api';
 import { useLocation } from '../src/lib/router';
 import { setTheme } from '../src/lib/theme';
-import { Settings, settingsSectionOf } from '../src/pages/Settings';
+import { settingsSectionOf } from '../src/lib/settings';
+import { Settings } from '../src/pages/Settings';
 import { axeViolations, renderUi, setWidth } from './render';
 
 const realMatchMedia = window.matchMedia;

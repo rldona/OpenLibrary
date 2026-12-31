@@ -7,6 +7,7 @@ import {
   type WorkDetail,
 } from '@openlibrary/contracts/client';
 import { api } from '../api';
+import { ON_BOARD } from './places';
 
 export const keys = {
   library: ['library'] as const,
@@ -58,8 +59,32 @@ export function matchingWish(
 /** Marks a wish as bought, linked to the copy that fulfilled it (the wish is kept as history). */
 export const acquireWish = (w: WishDTO, copyId: string) =>
   api.patchWish(w.id, { baseVersion: w.version, fields: { status: 'acquired', acquiredCopyId: copyId } });
-export const useWork = (id: string | null) =>
-  useQuery({ queryKey: keys.work(id ?? ''), queryFn: () => api.work(id!), enabled: !!id });
+export const workQuery = (id: string) => ({ queryKey: keys.work(id), queryFn: () => api.work(id) });
+export const useWork = (id: string | null) => useQuery({ ...workQuery(id ?? ''), enabled: !!id });
+
+/** The books on a board: Locations and the page of a book share the answer. */
+export const boardQuery = (locationId: string) => ({
+  queryKey: [...keys.library, 'board', locationId],
+  queryFn: () => api.library({ location: locationId, deep: false, sort: 'author', limit: ON_BOARD }),
+});
+
+/**
+ * The pages of a long list. Each one is larger than the last: a list of thousands is read, and asked for again
+ * after a change, in a few requests.
+ */
+const FIRST_PAGE = 60;
+const LARGEST_PAGE = 180;
+type Page = { offset: number; limit: number };
+type Paged = { items: unknown[]; total: number };
+export const PAGING = {
+  initialPageParam: { offset: 0, limit: FIRST_PAGE } as Page,
+  getNextPageParam: (last: Paged, pages: Paged[], { limit }: Page): Page | undefined => {
+    const offset = pages.reduce((n, p) => n + p.items.length, 0);
+    return last.items.length && offset < last.total
+      ? { offset, limit: Math.min(LARGEST_PAGE, limit * 2) }
+      : undefined;
+  },
+};
 
 /** After any change in the ebooks: the statistics count them. */
 export function invalidateEbooks(qc: QueryClient) {

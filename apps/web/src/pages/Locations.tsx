@@ -14,14 +14,13 @@ import { Cover, Icon } from '../components/ui';
 import {
   copiesAt,
   moveCopies,
-  ON_BOARD,
   roomsOf,
   type Board,
   type Furniture,
   type Move,
   type Place,
 } from '../lib/places';
-import { flattenLocations, keys, useInvalidate, useLocations } from '../lib/queries';
+import { boardQuery, flattenLocations, keys, useInvalidate, useLocations } from '../lib/queries';
 import { navigate, setParams, useLocation } from '../lib/router';
 import { useI18n } from '../i18n';
 import { DeleteLocation, LocationEditor, type Editing } from './LocationEditor';
@@ -428,8 +427,7 @@ function BoardRow({
   const seen = useSeen(el);
   const n = loc.directCount;
   const list = useQuery({
-    queryKey: [...keys.library, 'board', loc.id],
-    queryFn: () => api.library({ location: loc.id, deep: false, sort: 'author', limit: ON_BOARD }),
+    ...boardQuery(loc.id),
     enabled: seen && n > 0,
   });
   const copies = n ? copiesAt(list.data?.items ?? [], loc.id) : [];

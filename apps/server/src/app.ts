@@ -281,10 +281,31 @@ export async function buildApp(deps: {
   // Built web app (SPA): static files plus index.html fallback for client-side routes.
   const webDist = config.webDist;
   const hasWeb = !!webDist && fs.existsSync(path.join(webDist, 'index.html'));
-  if (hasWeb) await app.register(fastifyStatic, { root: webDist, wildcard: false });
+  if (hasWeb)
+    await app.register(fastifyStatic, {
+      root: webDist,
+      wildcard: false,
+      cacheControl: false,
+      setHeaders: (reply, file) => {
+        // The build puts a hash of the content in the names under assets/: those never change. The page that
+        // names them is asked for every time, so a deploy is seen on the next visit.
+        const { dir, base } = path.parse(path.relative(webDist, file));
+        reply.header(
+          'cache-control',
+          dir.split(path.sep)[0] === 'assets'
+            ? 'public, max-age=31536000, immutable'
+            : base === 'index.html'
+              ? 'no-cache'
+              : 'public, max-age=86400',
+        );
+        reply.removeHeader('content-language');
+        reply.removeHeader('vary');
+      },
+    });
   app.setNotFoundHandler((req, reply) => {
-    if (hasWeb && req.method === 'GET' && !req.url.startsWith('/api/')) {
-      return reply.header('cache-control', 'no-cache').sendFile('index.html');
+    // A file of a previous build is gone, not a page of the app: the web reloads itself when it gets a 404.
+    if (hasWeb && req.method === 'GET' && !/^\/(api|assets)\//.test(req.url)) {
+      return reply.sendFile('index.html');
     }
     const detail = tr(req.lang)('errors.routeNotFound', {
       method: req.method,

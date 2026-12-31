@@ -4,6 +4,8 @@
  * "Backups and transfers" are under Settings, which is the button at the end of the header.
  */
 import type { MouseEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { viewIntent } from '../lib/prefetch';
 import { navigate } from '../lib/router';
 import type { NavMode } from '../lib/media';
 import { useI18n } from '../i18n';
@@ -31,6 +33,7 @@ const go = (to: string) => (e: MouseEvent) => {
 
 export function MainNav({ mode, view, onAdd }: { mode: NavMode; view: View; onAdd: () => void }) {
   const { t } = useI18n();
+  const qc = useQueryClient();
   const section = sectionOf(view);
   const links = DESTINATIONS.map((d) => (
     <a
@@ -39,6 +42,7 @@ export function MainNav({ mode, view, onAdd }: { mode: NavMode; view: View; onAd
       className={`nav ${section === d.view ? 'on' : ''}`}
       aria-current={section === d.view ? 'page' : undefined}
       onClick={go(d.to)}
+      {...viewIntent(qc, d.to)}
     >
       {mode === 'bar' && <Icon name={d.icon} size={22} />}
       <span className="nav-label">{t(d.label)}</span>
@@ -73,6 +77,7 @@ export function Brand({ mode }: { mode: NavMode }) {
 
 export function SettingsLink({ view }: { view: View }) {
   const { t } = useI18n();
+  const qc = useQueryClient();
   const on = sectionOf(view) === 'settings';
   return (
     <a
@@ -82,6 +87,7 @@ export function SettingsLink({ view }: { view: View }) {
       aria-current={on ? 'page' : undefined}
       title={t('nav.settings')}
       onClick={go('/settings')}
+      {...viewIntent(qc, '/settings')}
     >
       <Icon name="sliders" size={22} />
     </a>

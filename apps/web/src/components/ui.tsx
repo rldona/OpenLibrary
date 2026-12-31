@@ -132,6 +132,8 @@ export function Cover(props: {
    * variant too, for large or dense screens; without it only the 400 px thumbnail is used (grids).
    */
   sizes?: string;
+  /** In the first rows of a page: asked for right away and before the rest. */
+  eager?: boolean;
 }) {
   const { t } = useI18n();
   const [broken, setBroken] = useState(false);
@@ -153,7 +155,8 @@ export function Cover(props: {
           width={400}
           height={600}
           alt={props.decorative ? '' : t('cover.alt', { title: props.title })}
-          loading="lazy"
+          loading={props.eager ? 'eager' : 'lazy'}
+          fetchPriority={props.eager ? 'high' : undefined}
           decoding="async"
           onError={() => setBroken(true)}
         />

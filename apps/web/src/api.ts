@@ -68,7 +68,7 @@ export const setApiLang = (l: Lang) => {
 };
 
 /** `keepalive`: the browser finishes the request even if the page is being left (deferred deletes). */
-type RequestOptions = { contentType?: string; keepalive?: boolean };
+type RequestOptions = { contentType?: string; keepalive?: boolean; signal?: AbortSignal };
 
 async function request<T>(
   method: string,
@@ -76,12 +76,13 @@ async function request<T>(
   body?: unknown,
   opts: RequestOptions = {},
 ): Promise<T> {
-  const { contentType, keepalive } = opts;
+  const { contentType, keepalive, signal } = opts;
   const isRaw = body instanceof Blob;
   const res = await fetch(API_PREFIX + path, {
     method,
     credentials: 'same-origin',
     keepalive,
+    signal,
     headers: {
       'accept-language': apiLang,
       ...(body === undefined
@@ -132,7 +133,9 @@ export const api = {
   regenerateCodes: (password: string) => request<RecoveryCodes>('POST', '/auth/recovery-codes', { password }),
 
   // catalog
-  library: (q: LibraryQuery) => request<LibraryPage>('GET', `/library?${qs(q)}`),
+  /** `signal`: a search that nobody waits for any more is given up. */
+  library: (q: LibraryQuery, signal?: AbortSignal) =>
+    request<LibraryPage>('GET', `/library?${qs(q)}`, undefined, { signal }),
   facets: () => request<LibraryFacets>('GET', '/library/facets'),
   work: (id: string) => request<WorkDetail>('GET', `/works/${id}`),
   setFavorite: (id: string, favorite: boolean) =>
@@ -169,7 +172,8 @@ export const api = {
   fetchCover: (url: string) => request<AssetDTO>('POST', '/assets/fetch', { url }),
 
   // ebooks
-  ebooks: (q: EbookQuery) => request<EbookPage>('GET', `/ebooks?${qs(q)}`),
+  ebooks: (q: EbookQuery, signal?: AbortSignal) =>
+    request<EbookPage>('GET', `/ebooks?${qs(q)}`, undefined, { signal }),
   ebook: (id: string) => request<EbookDTO>('GET', `/ebooks/${encodeURIComponent(id)}`),
   patchEbook: (id: string, b: EbookPatch) =>
     request<EbookDTO>('PATCH', `/ebooks/${encodeURIComponent(id)}`, b),

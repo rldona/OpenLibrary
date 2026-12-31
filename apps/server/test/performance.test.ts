@@ -135,6 +135,17 @@ describe('performance', () => {
       expect(best, JSON.stringify(q)).toBeLessThan(150);
       expect(pages[0]!.items.length).toBeGreaterThan(0);
     }
+    // What a page asks for many times over: Locations, once per board; the top of the library, four at once.
+    const often = [
+      { location: shelves[0], deep: false, sort: 'author', limit: 60 },
+      { reading: 'reading', limit: 1 },
+      { location: 'none', limit: 1 },
+    ] as const;
+    for (const q of often) {
+      const best = Math.min(...[1, 2, 3].map(() => cat.library(LibraryQuery.parse(q)).tookMs));
+      times[JSON.stringify(q)] = best;
+      expect(best, JSON.stringify(q)).toBeLessThan(40);
+    }
     console.log(`Alta de 10 000 libros: ${Math.round(setup)} ms`, times);
 
     const t1 = performance.now();

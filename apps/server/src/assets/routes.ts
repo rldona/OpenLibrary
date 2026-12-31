@@ -36,13 +36,20 @@ export async function assetAndLookupRoutes(
     return assets.fetchFromProvider(url);
   });
 
-  app.get<{ Params: { id: string }; Querystring: { size?: string } }>('/assets/:id', async (req, reply) => {
+  // Apart from the general limit: scrolling through a large library asks for hundreds of covers a minute.
+  const covers = { config: { rateLimit: { max: 6000, timeWindow: '1 minute' } } };
+  type CoverRequest = { Params: { id: string }; Querystring: { size?: string } };
+  app.get<CoverRequest>('/assets/:id', covers, async (req, reply) => {
     const id = parse(AssetId, req.params.id, req.lang);
     const size = req.query.size === 'full' ? 'full' : 'thumb';
     const file = assets.pathOf(id, size);
-    if (!assets.get(id) || !fs.existsSync(file)) throw notFound('errors.imageNotFound');
+    const bytes = assets.get(id) && fs.statSync(file, { throwIfNoEntry: false })?.size;
+    if (!bytes) throw notFound('errors.imageNotFound');
+    // The same picture in every language.
+    reply.removeHeader('vary').removeHeader('content-language');
     return reply
       .type('image/jpeg')
+      .header('content-length', bytes)
       .header('cache-control', 'private, max-age=31536000, immutable')
       .send(fs.createReadStream(file));
   });

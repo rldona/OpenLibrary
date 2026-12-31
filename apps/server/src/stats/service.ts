@@ -6,7 +6,8 @@
 import { isNull } from 'drizzle-orm';
 import { STATS_TOP, workReadingStatus, type CountBy, type StatsDTO } from '@openlibrary/contracts';
 import type { Db } from '../db/client.js';
-import { paperBooks, paperIndex } from '../ebooks/paper.js';
+import { memoByData } from '../db/memo.js';
+import { paperOf } from '../ebooks/paper.js';
 import { countKinds, visibleEbooks } from '../ebooks/service.js';
 import { copies, editions, locations, readingSessions, wishlistItems, works } from '../db/schema.js';
 
@@ -23,9 +24,16 @@ const bump = (m: Map<string, number>, k: string, n = 1) => m.set(k, (m.get(k) ??
 const yearOf = (iso: string | null) => (iso && /^\d{4}/.test(iso) ? Number(iso.slice(0, 4)) : null);
 
 export class StatsService {
-  constructor(private readonly db: Db) {}
+  private readonly paper: ReturnType<typeof paperOf>;
+  /** Reads every table: kept until the next change. */
+  readonly stats: () => StatsDTO;
 
-  stats(): StatsDTO {
+  constructor(private readonly db: Db) {
+    this.paper = paperOf(db);
+    this.stats = memoByData(db, () => this.compute());
+  }
+
+  private compute(): StatsDTO {
     const db = this.db;
     const allCopies = db.select().from(copies).where(isNull(copies.deletedAt)).all();
     const active = allCopies.filter((c) => c.status === 'active');
@@ -62,7 +70,10 @@ export class StatsService {
     const byWork = new Map<string, typeof sessions>();
     for (const s of sessions) {
       const w = workOfCopy(s.copyId);
-      if (w) byWork.set(w, [...(byWork.get(w) ?? []), s]);
+      if (!w) continue;
+      const list = byWork.get(w);
+      if (list) list.push(s);
+      else byWork.set(w, [s]);
     }
     const status = { read: 0, reading: 0, pending: 0 };
     for (const w of worksIn) status[workReadingStatus(byWork.get(w) ?? [])]++;
@@ -98,7 +109,6 @@ export class StatsService {
     for (const id of edsIn) bump(languages, eds.get(id)!.language ?? '');
 
     const digital = visibleEbooks(db).filter((b) => !b.hidden);
-    const paper = paperIndex(paperBooks(db));
 
     return {
       collection: {
@@ -137,7 +147,7 @@ export class StatsService {
       digital: {
         books: digital.length,
         kinds: countKinds(digital),
-        alsoPaper: digital.filter((b) => paper(b).length).length,
+        alsoPaper: digital.length ? digital.filter((b) => this.paper()(b).length).length : 0,
       },
     };
   }

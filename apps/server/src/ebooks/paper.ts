@@ -5,6 +5,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { fold } from '../catalog/text.js';
 import type { Db } from '../db/client.js';
+import { memoByData } from '../db/memo.js';
 import { copies, editions, works } from '../db/schema.js';
 
 type Book = { title: string; subtitle: string | null; authors: string[]; isbn13: string | null };
@@ -79,3 +80,6 @@ export function paperBooks(db: Db): PaperBook[] {
     .all()
     .filter((b) => owned.has(b.workId));
 }
+
+/** The index of the whole library, built again only after a change. */
+export const paperOf = (db: Db) => memoByData(db, () => paperIndex(paperBooks(db)));

@@ -12,39 +12,65 @@ import { useDocumentTitle } from './lib/title';
 import { navigate, setParams, useLocation } from './lib/router';
 import { useI18n } from './i18n';
 import { Library } from './pages/Library';
-import { Locations } from './pages/Locations';
-import { Settings, SETTINGS, settingsSectionOf } from './pages/Settings';
-import { Login } from './pages/Login';
-import { Wishlist } from './pages/Wishlist';
-import { Stats } from './pages/Stats';
-import { Ebooks } from './pages/Ebooks';
-import { BookPage } from './pages/BookPage';
-import { BookForm } from './pages/BookForm';
-import { CopyForm, type CopyMode } from './pages/CopyForm';
+import { SETTINGS, settingsSectionOf } from './lib/settings';
+import { preloadAll } from './lib/lazy';
+import { BookForm, BookPage, CopyForm, Ebooks, Locations, Login, Settings, Stats, Wishlist } from './pages';
+import type { BookForm as BookFormType } from './pages/BookForm';
+import type { CopyMode } from './pages/CopyForm';
+
+/**
+ * Whether this browser was signed in on the last visit. Then the app is drawn and asks for its books without
+ * waiting to know if it still is: if not, the first answer leads to the sign-in screen.
+ */
+const SIGNED_IN = 'ol.signed-in';
+const signedIn = {
+  get: () => {
+    try {
+      return localStorage.getItem(SIGNED_IN) === '1';
+    } catch {
+      return false;
+    }
+  },
+  set: (on: boolean) => {
+    try {
+      if (on) localStorage.setItem(SIGNED_IN, '1');
+      else localStorage.removeItem(SIGNED_IN);
+    } catch {
+      // Storage unavailable: every visit asks first.
+    }
+  },
+};
 
 type State = { phase: 'loading' } | { phase: 'anon' } | { phase: 'in' } | { phase: 'down'; message: string };
 
 export function App() {
   const { t } = useI18n();
-  const [state, setState] = useState<State>({ phase: 'loading' });
+  const [state, setState] = useState<State>(() => ({ phase: signedIn.get() ? 'in' : 'loading' }));
   const qc = useQueryClient();
 
   const refresh = useCallback(async () => {
     try {
       await api.me();
+      signedIn.set(true);
       setState({ phase: 'in' });
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) setState({ phase: 'anon' });
-      else setState({ phase: 'down', message: errorText(e, t) });
+      if (e instanceof ApiError && e.status === 401) {
+        signedIn.set(false);
+        void Login.preload();
+        // What was asked for meanwhile was refused: it must not count as an expired session after signing in.
+        qc.clear();
+        setState({ phase: 'anon' });
+      } else setState({ phase: 'down', message: errorText(e, t) });
     }
     // Only on mount / retry; the message language is not worth a re-check.
-  }, []);
+  }, [qc]);
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
   const logout = useCallback(() => {
     qc.clear();
+    signedIn.set(false);
     // Signing out always leaves the app at the library, not at the page that was open.
     navigate('/');
     setState({ phase: 'anon' });
@@ -66,6 +92,7 @@ export function App() {
       <Login
         onDone={() => {
           navigate('/');
+          signedIn.set(true);
           setState({ phase: 'in' });
         }}
       />
@@ -74,7 +101,9 @@ export function App() {
 }
 
 type Dialog =
-  { kind: 'book'; mode: Parameters<typeof BookForm>[0]['mode'] } | { kind: 'copy'; mode: CopyMode } | null;
+  | { kind: 'book'; mode: Parameters<typeof BookFormType>[0]['mode'] }
+  | { kind: 'copy'; mode: CopyMode }
+  | null;
 
 function Shell({ onLogout }: { onLogout: () => void }) {
   const { t } = useI18n();
@@ -132,6 +161,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
 
   // If the session expires, any 401 goes back to the login screen, after trying the pending deletions.
   const qc = useQueryClient();
+  useEffect(() => preloadAll(() => qc.isFetching() > 0), [qc]);
   useEffect(
     () =>
       qc.getQueryCache().subscribe((ev) => {
