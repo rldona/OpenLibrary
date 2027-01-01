@@ -169,6 +169,50 @@ describe('cover search', () => {
     );
   });
 
+  it('does not let the many editions of Open Library bury Apple Books, and asks the Spanish store too', async () => {
+    const stores: string[] = [];
+    const { app } = await makeApp({
+      fetch: (async (input: string | URL | Request) => {
+        const url = new URL(String(input));
+        if (url.pathname === '/search.json')
+          return json({
+            docs: [{ key: '/works/OL4W', title: 'Dune', author_name: ['Frank Herbert'], edition_count: 90 }],
+          });
+        if (url.pathname === '/works/OL4W/editions.json')
+          return json({
+            entries: Array.from({ length: 90 }, (_, i) => ({ title: 'Dune', covers: [100 + i] })),
+          });
+        if (url.hostname === 'itunes.apple.com') {
+          const store = url.searchParams.get('country')!;
+          stores.push(store);
+          if (store === 'us') return json({}, 403);
+          const art = (id: string) => `https://is1-ssl.mzstatic.com/image/${id}.jpg/100x100bb.jpg`;
+          return json({
+            results: [
+              { trackName: 'Dune Messiah', artistName: 'Frank Herbert', artworkUrl100: art('messiah') },
+              {
+                trackName: 'Dune (Las crónicas de Dune 1)',
+                artistName: 'Frank Herbert',
+                artworkUrl100: art('dune'),
+              },
+            ],
+          });
+        }
+        return json({});
+      }) as Fetch,
+    });
+    const r = await (
+      await webClient(app)
+    ).get('/lookup/covers?title=Dune&author=Frank%20Herbert&language=en');
+    const found = r.body.candidates as CoverCandidate[];
+    expect(stores.sort()).toEqual(['es', 'us']);
+    // One store that answers is enough.
+    expect(r.body.errors).toEqual([]);
+    expect(found).toHaveLength(60);
+    expect(found.slice(0, 2).map((x) => x.source)).toContain('Apple Books');
+    expect(found.findIndex((x) => x.url.includes('/dune.jpg/'))).toBeLessThan(2);
+  });
+
   it('trusts the search when the author is written in another script', async () => {
     const { app } = await makeApp({
       fetch: (async (input: string | URL | Request) => {
