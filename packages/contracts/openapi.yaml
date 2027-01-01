@@ -209,7 +209,7 @@ paths:
         - { name: language, in: query, required: false, schema: { type: string, maxLength: 8 } }
       responses:
         '200':
-          description: Covers, best match first (at most 40).
+          description: Covers, best match first (at most 60).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CoverSearchResult' }

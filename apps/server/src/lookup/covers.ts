@@ -3,8 +3,9 @@
  * Apple Books. They are PROPOSALS: nothing is stored until the user picks one (`POST /assets/fetch`).
  *
  * The owner's books are printed, so the covers of the very same ISBN come first, then those with the same
- * title in the book's language. Apple only sells ebooks: its covers are the largest, but may not be the
- * one on the shelf.
+ * title in the book's language, the providers taking turns: Open Library can have dozens of editions of a
+ * novel and would bury the rest. Apple only sells ebooks: its covers are the largest, but may not be the one
+ * on the shelf.
  */
 import { normalizeIsbn, type CoverCandidate } from '@openlibrary/contracts';
 import { clean, getJson, getText, LANG3, openLibrary, yearOf, type Fetch } from './providers.js';
@@ -22,7 +23,7 @@ const OPEN_LIBRARY = 'Open Library';
 const GOOGLE = 'Google Books';
 const APPLE = 'Apple Books';
 
-const MAX_CANDIDATES = 40;
+const MAX_CANDIDATES = 60;
 /** ISBNs asked to Google in one request (they go in the URL). */
 const MAX_GOOGLE_ISBNS = 30;
 /** Below this share of the title's words it is another book by the same author. */
@@ -206,7 +207,8 @@ async function googleByText(fetchImpl: Fetch, title: string, author: string | nu
   });
 }
 
-/** Apple sells by country: the store where the book's language is read. */
+/** Apple sells by country: the store where the book's language is read, and always the owner's. */
+const OWN_STORE = 'es';
 const APPLE_STORES: Record<string, string> = {
   es: 'es',
   ca: 'es',
@@ -218,9 +220,19 @@ const APPLE_STORES: Record<string, string> = {
 };
 
 async function appleBooks(fetchImpl: Fetch, text: string, language: string | null): Promise<Found[]> {
+  const stores = [...new Set([APPLE_STORES[language ?? ''] ?? OWN_STORE, OWN_STORE])];
+  const answers = await Promise.allSettled(stores.map((store) => appleStore(fetchImpl, text, store)));
+  const found = answers.flatMap((a) => (a.status === 'fulfilled' ? [a.value] : []));
+  // One store is enough to say Apple answered.
+  if (!found.length) throw (answers[0] as PromiseRejectedResult).reason;
+  // The same picture in both stores is dropped in `finish`.
+  return found.flat();
+}
+
+async function appleStore(fetchImpl: Fetch, text: string, country: string): Promise<Found[]> {
   const params = new URLSearchParams({
     term: text,
-    country: APPLE_STORES[language ?? ''] ?? 'es',
+    country,
     media: 'ebook',
     limit: '15',
   });
@@ -265,21 +277,36 @@ function sameAuthor(authors: string[], wanted: string | null): boolean {
   return names.filter((n) => have.some((h) => sameToken(h, n))).length / names.length >= 0.5;
 }
 
-/** The same title first (whole, then its main part), then the same language; ties keep the providers' order. */
+/** One from each list, then the second of each one… */
+function takeTurns<T>(lists: T[][]): T[] {
+  const rounds = Math.max(0, ...lists.map((l) => l.length));
+  return Array.from({ length: rounds }, (_, i) => lists.flatMap((l) => l.slice(i, i + 1))).flat();
+}
+
+/**
+ * The same ISBN first, then the same title, then those that contain it, then the rest (translations among
+ * them). Inside each group the providers take turns, each one with its best first.
+ */
 function rank(found: Found[], query: CoverQuery): Found[] {
   const whole = normalizeText(query.title ?? '');
   const main = normalizeText(mainTitle(query.title ?? ''));
-  const score = (f: Found) => {
-    if (query.isbn13 && f.isbn13 === query.isbn13) return 1000;
+  const scored = found.map((f) => {
     const title = Math.max(titleSimilarity(f.title, main), titleSimilarity(mainTitle(f.title), main));
-    // Apple does not say the language, but it only matches titles written in it.
+    // Apple does not say the language.
     const foreign = !!query.language && !!f.language && f.language !== query.language;
-    return title * 10 + titleSimilarity(f.title, whole) * 5 - (foreign ? 3 : 0);
-  };
-  return found
-    .map((f, i) => ({ f, i, s: score(f) }))
-    .sort((a, b) => b.s - a.s || a.i - b.i)
-    .map((x) => x.f);
+    const sameIsbn = !!query.isbn13 && f.isbn13 === query.isbn13;
+    return {
+      f,
+      group: sameIsbn ? 0 : foreign || title < 1 ? 3 : title < 2 ? 2 : 1,
+      score: title * 10 + titleSimilarity(f.title, whole) * 5 - (foreign ? 3 : 0),
+    };
+  });
+  return [0, 1, 2, 3].flatMap((group) => {
+    // Sorting is stable: ties keep the providers' order.
+    const inGroup = scored.filter((x) => x.group === group).sort((a, b) => b.score - a.score);
+    const sources = [...new Set(inGroup.map((x) => x.f.source))];
+    return takeTurns(sources.map((s) => inGroup.filter((x) => x.f.source === s).map((x) => x.f)));
+  });
 }
 
 function finish(found: Found[]): CoverCandidate[] {
@@ -409,9 +436,6 @@ export async function coversByText(
     providers.ask(APPLE, appleBooks(fetchImpl, text, language), []),
   ]);
   // Taking turns, so the best of each provider is at the top; the other editions of the first work go last.
-  const lists = [apple, google, withCover(works.works)];
-  const turns = Array.from({ length: Math.max(...lists.map((l) => l.length)) }, (_, i) =>
-    lists.flatMap((l) => l[i] ?? []),
-  ).flat();
+  const turns = takeTurns([apple, google, withCover(works.works)]);
   return { candidates: finish([...turns, ...withCover(works.editions)]), ...providers.report };
 }
